@@ -1,9 +1,8 @@
 # NX Player — Xtream IPTV Player (Android phone + TV)
 
 ## APK download
-- **NXPlayer.apk** — har device par chalti hai (sab se aasaan)
-- **NXPlayer-arm64.apk** — naye phones (chhoti file)
-- **NXPlayer-armv7.apk** — purane phones / Android TV box (chhoti file)
+- **NXPlayer-arm64.apk** — most phones (2017 and newer)
+- **NXPlayer-armv7.apk** — older phones and most Android TV boxes
 
 Link: https://github.com/mnasaim7/livetv/releases/latest
 

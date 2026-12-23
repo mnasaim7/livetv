@@ -146,7 +146,7 @@ fun PlayerControls(ui: PlayerUi, act: PlayerActivity) {
     ) {
         // Controls chhupe hon to bhi buffering dikhao
         if (ui.buffering && ui.error == null && !ui.controlsVisible) {
-            CircularProgressIndicator(color = BrandRed, modifier = Modifier.align(Alignment.Center).size(56.dp))
+            CircularProgressIndicator(color = Accent, modifier = Modifier.align(Alignment.Center).size(56.dp))
         }
 
         if (ui.locked) {
@@ -196,17 +196,18 @@ private fun Overlay(ui: PlayerUi, act: PlayerActivity) {
         // ---------- Upar ----------
         Column(Modifier.fillMaxWidth().align(Alignment.TopCenter).padding(horizontal = 20.dp, vertical = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                FocusCard(onClick = { act.close() }, shape = CircleShape, color = BrandRed, modifier = Modifier.size(54.dp)) {
+                FocusCard(onClick = { act.close() }, shape = CircleShape, color = Color.Transparent, outlined = false, modifier = Modifier.size(54.dp)) {
+                    Box(Modifier.matchParentSize().background(AccentBrush))
                     Icon(NxIcons.Back, "Back", tint = Color.White, modifier = Modifier.align(Alignment.Center).size(30.dp))
                 }
                 Column(Modifier.weight(1f).padding(horizontal = 18.dp)) {
                     Text(ui.title, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val now = ui.epg.firstOrNull()
                     if (ui.isLive && now != null) {
-                        Text("Abhi: ${now.title}  ${clockTime(now.start)} - ${clockTime(now.end)}", fontSize = 12.sp,
+                        Text("Now: ${now.title}  ${clockTime(now.start)} - ${clockTime(now.end)}", fontSize = 12.sp,
                             color = Color(0xFFDDDDDD), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         ui.epg.getOrNull(1)?.let {
-                            Text("Agla: ${it.title}  ${clockTime(it.start)}", fontSize = 12.sp, color = TextDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("Next: ${it.title}  ${clockTime(it.start)}", fontSize = 12.sp, color = TextDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -232,13 +233,13 @@ private fun Overlay(ui: PlayerUi, act: PlayerActivity) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (ui.isLive) {
-                PlayerIcon(NxIcons.Prev, "Pichla channel", 56.dp, Color.White, enabled = ui.hasPrev) { act.prev() }
+                PlayerIcon(NxIcons.Prev, "Previous channel", 56.dp, Color.White, enabled = ui.hasPrev) { act.prev() }
             } else {
                 PlayerIcon(NxIcons.Rewind, "-10s", 56.dp, Color.White) { act.seekBy(-10_000) }
             }
             Box(contentAlignment = Alignment.Center, modifier = Modifier.size(84.dp)) {
                 if (ui.buffering && ui.error == null) {
-                    CircularProgressIndicator(color = BrandRed, strokeWidth = 4.dp, modifier = Modifier.size(84.dp))
+                    CircularProgressIndicator(color = Accent, strokeWidth = 4.dp, modifier = Modifier.size(84.dp))
                 }
                 FocusCard(
                     onClick = { act.togglePlay() }, shape = CircleShape, color = Color.White,
@@ -251,7 +252,7 @@ private fun Overlay(ui: PlayerUi, act: PlayerActivity) {
                 }
             }
             if (ui.isLive) {
-                PlayerIcon(NxIcons.Next, "Agla channel", 56.dp, Color.White, enabled = ui.hasNext) { act.next() }
+                PlayerIcon(NxIcons.Next, "Next channel", 56.dp, Color.White, enabled = ui.hasNext) { act.next() }
             } else {
                 PlayerIcon(NxIcons.Forward, "+10s", 56.dp, Color.White) { act.seekBy(10_000) }
             }
@@ -269,7 +270,7 @@ private fun Overlay(ui: PlayerUi, act: PlayerActivity) {
         Column(Modifier.fillMaxWidth().align(Alignment.BottomCenter).padding(horizontal = 20.dp, vertical = 10.dp)) {
             if (ui.isLive) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("● LIVE", color = BrandRed, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Badge("● LIVE")
                     if (Playback.items.size > 1) Text("   Channel ${ui.position}", color = TextDim, fontSize = 13.sp)
                 }
             } else {
@@ -285,7 +286,7 @@ private fun Overlay(ui: PlayerUi, act: PlayerActivity) {
                         onValueChangeFinished = { act.seekTo(dragValue); dragging = false },
                         modifier = Modifier.weight(1f).padding(horizontal = 14.dp),
                         colors = SliderDefaults.colors(
-                            thumbColor = BrandRed, activeTrackColor = BrandRed, inactiveTrackColor = Color(0x66FFFFFF),
+                            thumbColor = Accent2, activeTrackColor = Accent, inactiveTrackColor = Color(0x66FFFFFF),
                             disabledInactiveTrackColor = Color(0x66FFFFFF),
                         ),
                     )
@@ -298,7 +299,7 @@ private fun Overlay(ui: PlayerUi, act: PlayerActivity) {
                 PlayerIcon(NxIcons.Fullscreen, "Screen size", 50.dp, Color.White) { act.cycleAspect() }
                 Spacer(Modifier.weight(1f))
                 if (!ui.isLive && ui.hasNext) {
-                    PlayerIcon(NxIcons.Next, "Agla episode", 50.dp, Color.White) { act.next() }
+                    PlayerIcon(NxIcons.Next, "Next episode", 50.dp, Color.White) { act.next() }
                     Spacer(Modifier.width(14.dp))
                 }
                 PlayerIcon(NxIcons.CC, "Subtitles", 50.dp, Color.White) { act.openTracks(PlayerUi.TAB_SUB) }
@@ -347,7 +348,7 @@ private fun TracksDialog(ui: PlayerUi, act: PlayerActivity) {
     ) {
         Column(
             Modifier.widthIn(max = 640.dp).fillMaxWidth(0.82f).heightIn(max = 420.dp)
-                .background(Color(0xFF444444), RoundedCornerShape(4.dp))
+                .background(Sheet, RoundedCornerShape(20.dp))
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { },
         ) {
             Text("Select tracks", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(start = 24.dp, top = 20.dp, bottom = 8.dp))
@@ -357,23 +358,23 @@ private fun TracksDialog(ui: PlayerUi, act: PlayerActivity) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(label, color = if (tab == id) Color.White else Color(0xFFBBBBBB), fontSize = 15.sp,
                                 fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
-                            Box(Modifier.width(90.dp).height(3.dp).background(if (tab == id) BrandRed else Color.Transparent))
+                            Box(Modifier.width(70.dp).height(3.dp).background(if (tab == id) AccentBrush else androidx.compose.ui.graphics.SolidColor(Color.Transparent), RoundedCornerShape(2.dp)))
                         }
                     }
                 }
             }
             LazyColumn(Modifier.weight(1f, fill = false)) {
-                if (options.isEmpty()) item { Text("Koi track nahi mila", color = TextDim, modifier = Modifier.padding(24.dp)) }
+                if (options.isEmpty()) item { Text("No tracks available", color = TextDim, modifier = Modifier.padding(24.dp)) }
                 itemsIndexed(options) { i, (label, sel) ->
                     val fm = if (sel || (i == 0 && options.none { it.second })) Modifier.focusRequester(first) else Modifier
                     FocusCard(onClick = { pick(i) }, color = Color.Transparent, shape = RoundedCornerShape(0.dp), zoom = false, modifier = Modifier.fillMaxWidth().then(fm)) {
                         Row(Modifier.padding(horizontal = 24.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text(label, color = Color.White, fontSize = 17.sp, modifier = Modifier.weight(1f))
                             RadioButton(selected = sel, onClick = { pick(i) },
-                                colors = RadioButtonDefaults.colors(selectedColor = BrandRed, unselectedColor = Color(0xFFCCCCCC)))
+                                colors = RadioButtonDefaults.colors(selectedColor = Accent, unselectedColor = Color(0xFFCCCCCC)))
                         }
                     }
-                    HorizontalDivider(color = Color(0xFF555555))
+                    HorizontalDivider(color = GlassBorder)
                 }
             }
             Row(Modifier.align(Alignment.End).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -401,12 +402,12 @@ private fun ListPanel(ui: PlayerUi, act: PlayerActivity, modifier: Modifier) {
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
 
     Column(
-        modifier.fillMaxHeight().width(360.dp).background(Color(0xF2121318))
+        modifier.fillMaxHeight().width(360.dp).background(Sheet.copy(alpha = 0.96f))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { },
     ) {
         Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(if (ui.isLive) "Channels" else "Episodes", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Color.White, modifier = Modifier.weight(1f))
-            IconBtn(NxIcons.Close, "Band") { ui.panel = null }
+            IconBtn(NxIcons.Close, "Close") { ui.panel = null }
         }
         LazyColumn(state = state, contentPadding = PaddingValues(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             itemsIndexed(items) { i, item ->

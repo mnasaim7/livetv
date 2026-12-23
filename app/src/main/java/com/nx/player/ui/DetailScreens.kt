@@ -73,7 +73,7 @@ fun MovieDetailScreen(vm: AppViewModel, s: Stream, onPlay: () -> Unit) {
     val pos = vm.store.resumePosition(resumeKey)
     val len = vm.store.resumeLength(resumeKey)
 
-    Box(Modifier.fillMaxSize().background(DarkBg)) {
+    Box(Modifier.fillMaxSize()) {
         Backdrop(info?.backdrop ?: "")
         Column(Modifier.fillMaxSize()) {
             TopBar("", onBack = { vm.back() })
@@ -82,7 +82,7 @@ fun MovieDetailScreen(vm: AppViewModel, s: Stream, onPlay: () -> Unit) {
                     Row {
                         Poster(info?.poster ?: s.icon, s.name, Modifier.width(140.dp).aspectRatio(2f / 3f))
                         Column(Modifier.padding(start = 16.dp).weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(info?.name ?: s.name, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                            Text(info?.name ?: s.name, fontSize = 22.sp, fontWeight = FontWeight.Black, color = Color.White)
                             Meta(
                                 info?.release?.take(4) ?: "",
                                 info?.duration ?: "",
@@ -90,7 +90,7 @@ fun MovieDetailScreen(vm: AppViewModel, s: Stream, onPlay: () -> Unit) {
                             )
                             Field("Genre", info?.genre ?: "")
                             Field("Director", info?.director ?: "")
-                            if (vm.detailLoading) Text("Details load ho rahi hain...", color = TextDim, fontSize = 12.sp)
+                            if (vm.detailLoading) Text("Loading details...", color = TextDim, fontSize = 12.sp)
                         }
                     }
                 }
@@ -101,14 +101,14 @@ fun MovieDetailScreen(vm: AppViewModel, s: Stream, onPlay: () -> Unit) {
                             RedButton("Resume ${formatTime(pos)}", icon = NxIcons.Play) {
                                 vm.playMovie(s, ext); onPlay()
                             }
-                            RedButton("Shuru se", outlined = true) {
+                            RedButton("Start over", outlined = true) {
                                 vm.store.saveResume(resumeKey, 0, 0)
                                 vm.playMovie(s, ext); onPlay()
                             }
                         } else {
                             RedButton("Play", icon = NxIcons.Play) { vm.playMovie(s, ext); onPlay() }
                         }
-                        RedButton(if (fav) "Favorite ✓" else "Favorite", icon = if (fav) NxIcons.Heart else NxIcons.HeartOutline, outlined = true) {
+                        RedButton(if (fav) "Saved" else "Favorite", icon = if (fav) NxIcons.Heart else NxIcons.HeartOutline, outlined = true) {
                             vm.toggleFavorite(s)
                         }
                     }
@@ -116,7 +116,7 @@ fun MovieDetailScreen(vm: AppViewModel, s: Stream, onPlay: () -> Unit) {
                         Spacer(Modifier.height(8.dp))
                         LinearProgressIndicator(
                             progress = { (pos.toFloat() / len).coerceIn(0f, 1f) },
-                            modifier = Modifier.fillMaxWidth().height(3.dp), color = BrandRed, trackColor = Panel2,
+                            modifier = Modifier.fillMaxWidth().height(3.dp), color = Accent, trackColor = GlassStrong,
                         )
                     }
                 }
@@ -124,7 +124,7 @@ fun MovieDetailScreen(vm: AppViewModel, s: Stream, onPlay: () -> Unit) {
                     if (!info?.plot.isNullOrBlank()) Text(info!!.plot, color = Color(0xFFDDDDDD), fontSize = 14.sp, lineHeight = 20.sp)
                 }
                 item { Field("Cast", info?.cast ?: "") }
-                vm.detailError?.let { e -> item { Text("⚠ $e", color = Color(0xFFFF8A80)) } }
+                vm.detailError?.let { e -> item { Text(e, color = ErrorText) } }
             }
         }
     }
@@ -139,7 +139,7 @@ fun SeriesDetailScreen(vm: AppViewModel, s: Stream, onPlay: () -> Unit) {
     val season = seasons.getOrNull(seasonIdx)
     val episodes: List<Episode> = season?.let { info?.seasons?.get(it) } ?: emptyList()
 
-    Box(Modifier.fillMaxSize().background(DarkBg)) {
+    Box(Modifier.fillMaxSize()) {
         Backdrop(info?.backdrop ?: "")
         Column(Modifier.fillMaxSize()) {
             TopBar("", onBack = { vm.back() })
@@ -150,7 +150,7 @@ fun SeriesDetailScreen(vm: AppViewModel, s: Stream, onPlay: () -> Unit) {
                         Row {
                             Poster(info?.cover ?: s.icon, s.name, Modifier.width(if (wide) 160.dp else 120.dp).aspectRatio(2f / 3f))
                             Column(Modifier.padding(start = 16.dp).weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(info?.name ?: s.name, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                                Text(info?.name ?: s.name, fontSize = 22.sp, fontWeight = FontWeight.Black, color = Color.White)
                                 Meta(
                                     info?.release?.take(4) ?: "",
                                     if (seasons.isNotEmpty()) "${seasons.size} Season" else "",
@@ -158,9 +158,9 @@ fun SeriesDetailScreen(vm: AppViewModel, s: Stream, onPlay: () -> Unit) {
                                 )
                                 Field("Genre", info?.genre ?: "")
                                 Field("Cast", info?.cast ?: "")
-                                if (vm.detailLoading) Text("Episodes load ho rahi hain...", color = TextDim, fontSize = 12.sp)
+                                if (vm.detailLoading) Text("Loading episodes...", color = TextDim, fontSize = 12.sp)
                                 Spacer(Modifier.height(4.dp))
-                                RedButton(if (fav) "Favorite ✓" else "Favorite", icon = if (fav) NxIcons.Heart else NxIcons.HeartOutline, outlined = true) {
+                                RedButton(if (fav) "Saved" else "Favorite", icon = if (fav) NxIcons.Heart else NxIcons.HeartOutline, outlined = true) {
                                     vm.toggleFavorite(s)
                                 }
                             }
@@ -179,8 +179,8 @@ fun SeriesDetailScreen(vm: AppViewModel, s: Stream, onPlay: () -> Unit) {
                             vm.playEpisodes(s, episodes, i); onPlay()
                         }
                     }
-                    if (info != null && seasons.isEmpty()) item { Text("Is series mein abhi episodes nahi hain", color = TextDim) }
-                    vm.detailError?.let { err -> item { Text("⚠ $err", color = Color(0xFFFF8A80)) } }
+                    if (info != null && seasons.isEmpty()) item { Text("No episodes available yet", color = TextDim) }
+                    vm.detailError?.let { err -> item { Text(err, color = ErrorText) } }
                 }
             }
         }
@@ -212,7 +212,7 @@ private fun EpisodeRow(vm: AppViewModel, e: Episode, onClick: () -> Unit) {
                 if (e.duration.isNotBlank()) Text(e.duration, color = TextDim, fontSize = 12.sp)
                 if (e.plot.isNotBlank()) Text(e.plot, color = TextDim, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            androidx.compose.material3.Icon(NxIcons.Play, null, tint = BrandRed, modifier = Modifier.size(28.dp))
+            androidx.compose.material3.Icon(NxIcons.Play, null, tint = Accent, modifier = Modifier.size(28.dp))
         }
     }
 }

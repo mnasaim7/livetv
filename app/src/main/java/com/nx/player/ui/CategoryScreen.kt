@@ -69,44 +69,47 @@ fun CategoryScreen(vm: AppViewModel, kind: Kind, startCat: String, startSearch: 
     val searchFocus = remember { FocusRequester() }
     LaunchedEffect(searching) { if (searching) runCatching { searchFocus.requestFocus() } }
 
-    Column(Modifier.fillMaxSize().background(DarkBg)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconBtn(NxIcons.Back, "Back") { vm.back() }
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            GlassIcon(NxIcons.Back, "Back") { vm.back() }
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                FocusCard(onClick = { showPicker = true }, color = Color.Transparent, zoom = false) {
-                    Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                FocusCard(onClick = { showPicker = true }, shape = RoundedCornerShape(50), zoom = false) {
+                    Row(Modifier.padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            vm.categoryName(kind, cat), fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                            vm.categoryName(kind, cat), fontSize = 16.sp, fontWeight = FontWeight.Bold,
                             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
                         )
                         Icon(NxIcons.Dropdown, null, tint = Color.White, modifier = Modifier.size(26.dp))
                     }
                 }
             }
-            IconBtn(NxIcons.Search, "Search") { searching = !searching; if (!searching) query = "" }
-            IconBtn(if (grid) NxIcons.ListView else NxIcons.Grid, "View") { grid = !grid }
-            IconBtn(NxIcons.Sort, "Sort") { showSort = true }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                GlassIcon(NxIcons.Search, "Search") { searching = !searching; if (!searching) query = "" }
+                GlassIcon(if (grid) NxIcons.ListView else NxIcons.Grid, "View") { grid = !grid }
+                GlassIcon(NxIcons.Sort, "Sort") { showSort = true }
+            }
         }
         if (searching) {
             OutlinedTextField(
                 query, { query = it },
-                placeholder = { Text("Search") },
+                placeholder = { Text("Search ${vm.categoryName(kind, cat).lowercase()}...") },
+                shape = RoundedCornerShape(50),
                 trailingIcon = { Icon(NxIcons.Search, null, tint = Color.White) },
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp).focusRequester(searchFocus),
-                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = BrandRed, cursorColor = BrandRed, unfocusedBorderColor = Color(0xFF666666)),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).focusRequester(searchFocus),
+                colors = fieldColors(),
             )
         }
 
         when {
-            list == null && vm.errors[kind] != null -> Message("⚠ ${vm.errors[kind]}", "Dobara koshish") { vm.ensure(kind, force = true) }
+            list == null && vm.errors[kind] != null -> Message("⚠ ${vm.errors[kind]}", "Try again") { vm.ensure(kind, force = true) }
             list == null -> Loading()
             list.isEmpty() -> Message(
                 when {
-                    query.isNotBlank() -> "\"$query\" nahi mila"
-                    cat == CAT_FAV -> "Abhi koi favorite nahi"
-                    cat == CAT_RECENT -> "Abhi kuch nahi dekha"
-                    else -> "Is category mein kuch nahi"
+                    query.isNotBlank() -> "No results for \"$query\""
+                    cat == CAT_FAV -> "No favorites yet.\nSwitch to list view and tap the heart to add one."
+                    cat == CAT_RECENT -> "Nothing watched yet"
+                    else -> "This category is empty"
                 },
             )
             else -> {
@@ -121,9 +124,9 @@ fun CategoryScreen(vm: AppViewModel, kind: Kind, startCat: String, startSearch: 
                     LazyVerticalGrid(
                         GridCells.Adaptive(if (kind == Kind.LIVE) 86.dp else 108.dp),
                         Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         itemsIndexed(list, key = { i, s -> "$i-${s.favKey}" }) { i, s ->
                             if (kind == Kind.LIVE) LiveTile(s, vm.isFavorite(s)) { onClick(i, s) }
@@ -132,8 +135,8 @@ fun CategoryScreen(vm: AppViewModel, kind: Kind, startCat: String, startSearch: 
                     }
                 } else {
                     LazyColumn(
-                        Modifier.fillMaxSize(), contentPadding = PaddingValues(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         itemsIndexed(list, key = { i, s -> "$i-${s.favKey}" }) { i, s ->
                             ListRow(i + 1, s, vm.isFavorite(s), { vm.toggleFavorite(s) }) { onClick(i, s) }
@@ -148,14 +151,14 @@ fun CategoryScreen(vm: AppViewModel, kind: Kind, startCat: String, startSearch: 
     if (showPicker) {
         val d2 = vm.data[kind]
         val cats = buildList {
-            add(CAT_ALL to "All"); add(CAT_RECENT to "Recent Watch"); add(CAT_FAV to "Favorites")
+            add(CAT_ALL to "All"); add(CAT_FAV to "Favorites"); add(CAT_RECENT to "Recently watched")
             d2?.categories?.forEach { add(it.id to it.name) }
-            if (d2 != null && d2.uncategorized.isNotEmpty()) add(CAT_UNCAT to "UnCategories")
+            if (d2 != null && d2.uncategorized.isNotEmpty()) add(CAT_UNCAT to "Other")
         }
         AlertDialog(
             onDismissRequest = { showPicker = false },
-            containerColor = Panel,
-            title = { Text("Category") },
+            containerColor = Sheet,
+            title = { Text("Choose category", color = Color.White) },
             text = {
                 LazyColumn(Modifier.heightIn(max = 420.dp)) {
                     itemsIndexed(cats) { _, (id, name) ->
@@ -163,27 +166,27 @@ fun CategoryScreen(vm: AppViewModel, kind: Kind, startCat: String, startSearch: 
                             onClick = { cat = id; showPicker = false }, selected = id == cat,
                             color = Color.Transparent, zoom = false, modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Text(name, Modifier.padding(horizontal = 10.dp, vertical = 11.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(name, Modifier.padding(horizontal = 12.dp, vertical = 11.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color.White)
                         }
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { showPicker = false }) { Text("Band", color = BrandRed) } },
+            confirmButton = { TextButton(onClick = { showPicker = false }) { Text("Close", color = Accent) } },
         )
     }
 }
 
 @Composable
 private fun LiveTile(s: Stream, fav: Boolean, onClick: () -> Unit) {
-    FocusCard(onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp)) {
+    FocusCard(onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box {
-                Poster(s.icon, s.name, Modifier.fillMaxWidth().height(72.dp).padding(6.dp), contentScale = ContentScale.Fit)
-                if (fav) Icon(NxIcons.Heart, null, tint = BrandRed, modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(14.dp))
+                Poster(s.icon, s.name, Modifier.fillMaxWidth().height(72.dp).padding(8.dp), contentScale = ContentScale.Fit, corner = 10.dp)
+                if (fav) Icon(NxIcons.Heart, null, tint = Accent, modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(14.dp))
             }
             Text(
                 s.name, Modifier.padding(horizontal = 4.dp).padding(bottom = 8.dp),
-                fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 15.sp,
+                fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 15.sp, color = Color(0xFFE6E9F2),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
         }

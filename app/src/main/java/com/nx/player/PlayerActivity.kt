@@ -223,7 +223,7 @@ class PlayerActivity : ComponentActivity() {
         if (retries < 5) reconnect()
         else {
             ui.buffering = false
-            ui.error = "Stream nahi chal rahi. Channel band ho sakta hai ya internet slow hai."
+            ui.error = "This stream is not available right now. The channel may be offline or your connection is slow."
             ui.showControls()
         }
     }

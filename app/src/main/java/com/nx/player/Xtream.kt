@@ -134,7 +134,7 @@ class Xtream(val account: Account) {
             c.setRequestProperty("User-Agent", "NXPlayer/1.0")
             c.setRequestProperty("Accept-Encoding", "gzip")
             val code = c.responseCode
-            if (code != 200) throw XtreamException("Server ne jawab diya: HTTP $code")
+            if (code != 200) throw XtreamException("Server error: HTTP $code")
             val input = if ("gzip".equals(c.contentEncoding, true))
                 java.util.zip.GZIPInputStream(c.inputStream) else c.inputStream
             return input.bufferedReader().use { it.readText() }
@@ -154,15 +154,15 @@ class Xtream(val account: Account) {
         } catch (e: XtreamException) {
             throw e
         } catch (e: Exception) {
-            throw XtreamException("Server se raabta nahi hua. URL check karein.")
+            throw XtreamException("Could not reach the server. Check the URL and your internet.")
         }
         val o = try { JSONObject(text) } catch (e: Exception) {
-            throw XtreamException("Ye Xtream server nahi lagta. URL check karein.")
+            throw XtreamException("This does not look like an Xtream server. Check the URL.")
         }
-        val ui = o.optJSONObject("user_info") ?: throw XtreamException("Ghalat jawab mila")
-        if (ui.optInt("auth", 0) != 1) throw XtreamException("Username ya password ghalat hai")
+        val ui = o.optJSONObject("user_info") ?: throw XtreamException("Unexpected server response")
+        if (ui.optInt("auth", 0) != 1) throw XtreamException("Wrong username or password")
         val status = ui.optString("status", "Active")
-        if (!status.equals("Active", true)) throw XtreamException("Account $status hai")
+        if (!status.equals("Active", true)) throw XtreamException("Account is $status")
         return UserInfo(
             status = status,
             expDate = ui.optString("exp_date").toLongOrNull(),
@@ -193,7 +193,7 @@ class Xtream(val account: Account) {
         c.setRequestProperty("User-Agent", "NXPlayer/1.0")
         c.setRequestProperty("Accept-Encoding", "gzip")
         val code = c.responseCode
-        if (code != 200) { c.disconnect(); throw XtreamException("Server ne jawab diya: HTTP $code") }
+        if (code != 200) { c.disconnect(); throw XtreamException("Server error: HTTP $code") }
         return if ("gzip".equals(c.contentEncoding, true)) java.util.zip.GZIPInputStream(c.inputStream) else c.inputStream
     }
 

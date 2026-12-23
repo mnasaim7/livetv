@@ -21,7 +21,8 @@ import androidx.compose.ui.Modifier
 import com.nx.player.ui.AccountsScreen
 import com.nx.player.ui.AddAccountScreen
 import com.nx.player.ui.CategoryScreen
-import com.nx.player.ui.DarkBg
+import com.nx.player.ui.BgBrush
+import com.nx.player.ui.Sheet
 import com.nx.player.ui.MainScreen
 import com.nx.player.ui.SplashScreen
 import com.nx.player.ui.MovieDetailScreen
@@ -39,18 +40,19 @@ class MainActivity : ComponentActivity() {
             NxTheme {
                 // Pehle register -> kam priority; screens ke apne BackHandler pehle chalenge
                 BackHandler { if (!vm.back()) finish() }
-                Box(Modifier.fillMaxSize().background(DarkBg).systemBarsPadding()) {
+                Box(Modifier.fillMaxSize().background(BgBrush).systemBarsPadding()) {
                     App(vm, onPlay = { play() })
                 }
                 vm.update?.let { v ->
                     AlertDialog(
                         onDismissRequest = { vm.update = null },
-                        title = { Text("Naya version ${v.name}") },
-                        text = { Text(v.message.ifBlank { "NX Player ka naya version aa gaya hai." }) },
+                        containerColor = Sheet,
+                        title = { Text("Update available: ${v.name}") },
+                        text = { Text(v.message.ifBlank { "A new version of NX Player is ready to install." }) },
                         confirmButton = {
                             TextButton(onClick = { vm.update = null; open(v.apkUrl) }) { Text("Download") }
                         },
-                        dismissButton = { TextButton(onClick = { vm.update = null }) { Text("Baad mein") } },
+                        dismissButton = { TextButton(onClick = { vm.update = null }) { Text("Later") } },
                     )
                 }
             }
@@ -66,7 +68,7 @@ class MainActivity : ComponentActivity() {
                 startActivity(Intent.createChooser(i, item.title))
                 return
             } catch (e: Exception) {
-                Toast.makeText(this, "External player nahi mila", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "No external player found", Toast.LENGTH_SHORT).show()
             }
         }
         startActivity(Intent(this, PlayerActivity::class.java))

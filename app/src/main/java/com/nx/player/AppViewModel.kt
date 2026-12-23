@@ -27,7 +27,7 @@ sealed interface Screen {
 }
 
 enum class Tab { HOME, MOVIES, SERIES, LIVE }
-enum class SortMode(val label: String) { DEFAULT("Default"), AZ("A se Z"), ZA("Z se A"), NEWEST("Naye pehle") }
+enum class SortMode(val label: String) { DEFAULT("Default order"), AZ("Name A–Z"), ZA("Name Z–A"), NEWEST("Recently added") }
 
 const val CAT_ALL = "__all"
 const val CAT_FAV = "__fav"
@@ -123,7 +123,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     reset(Screen.Main)
                     ensure(Kind.MOVIE); ensure(Kind.SERIES); ensure(Kind.LIVE)
                 } else {
-                    loginError = e.message ?: "Login nahi hua"
+                    loginError = e.message ?: "Sign in failed"
                 }
             }
         }
@@ -220,7 +220,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 if (account?.key == acc.key) {
                     r.onSuccess { data[kind] = it }
-                        .onFailure { if (data[kind] == null) errors[kind] = it.message ?: "Data load nahi hua" }
+                        .onFailure { if (data[kind] == null) errors[kind] = it.message ?: "Could not load content" }
                 }
             }
             loading[kind] = false
@@ -234,8 +234,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun categoryName(kind: Kind, cat: String): String = when (cat) {
         CAT_ALL -> "All"
         CAT_FAV -> "Favorites"
-        CAT_RECENT -> "Recent Watch"
-        CAT_UNCAT -> "UnCategories"
+        CAT_RECENT -> "Recently watched"
+        CAT_UNCAT -> "Other"
         else -> data[kind]?.categories?.firstOrNull { it.id == cat }?.name ?: "Category"
     }
 
@@ -358,7 +358,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     AppVersion(o.optInt("version_code"), o.optString("version_name"), o.optString("apk_url"), o.optString("message"))
                 }.getOrNull()
             }
-            if (v != null && v.code > BuildConfig.VERSION_CODE && v.apkUrl.isNotBlank()) update = v
+            if (v != null && v.code > BuildConfig.VERSION_CODE) {
+                // Device ke processor ke hisaab se sahi APK
+                val arm64 = android.os.Build.SUPPORTED_ABIS.contains("arm64-v8a")
+                val file = if (arm64) "NXPlayer-arm64.apk" else "NXPlayer-armv7.apk"
+                update = v.copy(apkUrl = "https://github.com/${BuildConfig.REPO_SLUG}/releases/latest/download/$file")
+            }
         }
     }
 

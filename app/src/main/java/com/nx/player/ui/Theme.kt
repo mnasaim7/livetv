@@ -1,35 +1,59 @@
 package com.nx.player.ui
 
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.unit.dp
 
-val BrandRed = Color(0xFFE50914)
-val DarkBg = Color(0xFF121318)
-val Panel = Color(0xFF1E1F27)
-val Panel2 = Color(0xFF2A2B35)
-val TextDim = Color(0xFFA8A8B3)
+// ---------- Glass + gradient palette ----------
+val Accent = Color(0xFFFF2E63)
+val Accent2 = Color(0xFFFF8A3D)
+val AccentBrush = Brush.linearGradient(listOf(Accent, Accent2))
+val BrandRed = Accent
+
+val DarkBg = Color(0xFF0A0D1A)
+val BgBrush = Brush.verticalGradient(listOf(Color(0xFF0B1124), Color(0xFF0A0D1A), Color(0xFF170A1E)))
+
+/** Translucent glass surfaces */
+val Glass = Color(0x14FFFFFF)
+val GlassStrong = Color(0x24FFFFFF)
+val GlassBorder = Color(0x22FFFFFF)
+val Panel = Glass
+val Panel2 = GlassStrong
+
+/** Solid surface for dialogs, drawer and sheets */
+val Sheet = Color(0xFF161B2E)
+
+val TextDim = Color(0xFF98A2B8)
+val ErrorText = Color(0xFFFF8A9A)
 
 private val Colors = darkColorScheme(
-    primary = BrandRed,
+    primary = Accent,
     onPrimary = Color.White,
-    secondary = Color(0xFFFF4D57),
+    secondary = Accent2,
     background = DarkBg,
-    onBackground = Color(0xFFF2F2F2),
-    surface = Panel,
-    onSurface = Color(0xFFF2F2F2),
-    surfaceVariant = Panel2,
+    onBackground = Color.White,
+    surface = Sheet,
+    onSurface = Color.White,
+    surfaceVariant = GlassStrong,
     onSurfaceVariant = TextDim,
+    surfaceContainerHigh = Sheet,
+    surfaceContainer = Sheet,
 )
 
 @Composable
 fun NxTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = Colors, content = content)
+    MaterialTheme(colorScheme = Colors) {
+        // Default text/icon colour white everywhere
+        CompositionLocalProvider(LocalContentColor provides Color.White, content = content)
+    }
 }
 
 private fun icon(name: String, path: String): ImageVector =

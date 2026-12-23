@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -17,10 +18,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -45,65 +47,86 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** Card jo TV remote se focus hone par laal border aur thora bara dikhata hai. */
+/**
+ * Glass card. TV remote se focus hone par gradient border aur thora bara.
+ */
 @Composable
 fun FocusCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(10.dp),
-    color: Color = Panel,
+    shape: Shape = RoundedCornerShape(16.dp),
+    color: Color = Glass,
     selected: Boolean = false,
     zoom: Boolean = true,
+    outlined: Boolean = color != Color.Transparent,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
+    val borderMod = when {
+        focused -> Modifier.border(2.dp, AccentBrush, shape)
+        selected -> Modifier.border(1.dp, Accent, shape)
+        outlined -> Modifier.border(1.dp, GlassBorder, shape)
+        else -> Modifier
+    }
     Surface(
         onClick = onClick,
         shape = shape,
-        color = if (selected) BrandRed.copy(alpha = 0.22f) else color,
+        color = if (selected) Accent.copy(alpha = 0.20f) else if (focused && color == Color.Transparent) GlassStrong else color,
+        contentColor = Color.White,
         interactionSource = interaction,
-        modifier = modifier
-            .scale(if (focused && zoom) 1.04f else 1f)
-            .border(
-                width = if (focused) 2.dp else if (selected) 1.dp else 0.dp,
-                color = if (focused) Color.White else if (selected) BrandRed else Color.Transparent,
-                shape = shape,
-            ),
+        modifier = modifier.scale(if (focused && zoom) 1.05f else 1f).then(borderMod),
     ) {
         Box(content = content)
     }
 }
 
+/** Static glass panel (no click). */
+@Composable
+fun GlassBox(modifier: Modifier = Modifier, shape: Shape = RoundedCornerShape(20.dp), content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier.clip(shape).background(Glass).border(1.dp, GlassBorder, shape),
+        content = content,
+    )
+}
+
 @Composable
 fun IconBtn(icon: ImageVector, desc: String, size: Dp = 44.dp, tint: Color = Color.White, onClick: () -> Unit) {
-    FocusCard(onClick = onClick, shape = RoundedCornerShape(50), color = Color.Transparent, modifier = Modifier.size(size)) {
-        Icon(icon, desc, tint = tint, modifier = Modifier.align(Alignment.Center).size(size * 0.55f))
+    FocusCard(onClick = onClick, shape = CircleShape, color = Color.Transparent, modifier = Modifier.size(size)) {
+        Icon(icon, desc, tint = tint, modifier = Modifier.align(Alignment.Center).size(size * 0.52f))
+    }
+}
+
+/** Gol glass icon button (header ke liye). */
+@Composable
+fun GlassIcon(icon: ImageVector, desc: String, size: Dp = 42.dp, onClick: () -> Unit) {
+    FocusCard(onClick = onClick, shape = CircleShape, color = Glass, modifier = Modifier.size(size)) {
+        Icon(icon, desc, tint = Color.White, modifier = Modifier.align(Alignment.Center).size(size * 0.5f))
     }
 }
 
 @Composable
 fun TopBar(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}) {
     Row(
-        Modifier.fillMaxWidth().background(DarkBg).padding(horizontal = 8.dp, vertical = 6.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (onBack != null) IconBtn(NxIcons.Back, "Back", onClick = onBack) else Spacer(Modifier.width(8.dp))
+        if (onBack != null) GlassIcon(NxIcons.Back, "Back", onClick = onBack) else Spacer(Modifier.width(4.dp))
         Text(
-            title, Modifier.weight(1f).padding(horizontal = 8.dp),
-            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+            title, Modifier.weight(1f).padding(horizontal = 12.dp),
+            fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White,
             maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
-        actions()
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = actions)
     }
 }
 
 @Composable
-fun Loading(text: String = "Load ho raha hai...") {
+fun Loading(text: String = "Loading...") {
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        CircularProgressIndicator(color = BrandRed)
-        Spacer(Modifier.height(12.dp))
-        Text(text, color = TextDim)
+        CircularProgressIndicator(color = Accent, strokeWidth = 3.dp)
+        Spacer(Modifier.height(14.dp))
+        Text(text, color = TextDim, textAlign = TextAlign.Center)
     }
 }
 
@@ -121,32 +144,85 @@ fun Message(text: String, actionText: String? = null, onAction: (() -> Unit)? = 
     }
 }
 
+/** Gradient button (outlined = glass). */
 @Composable
 fun RedButton(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, outlined: Boolean = false, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(14.dp)
     FocusCard(
-        onClick = onClick, modifier = modifier.height(46.dp), shape = RoundedCornerShape(8.dp),
-        color = if (outlined) Panel2 else BrandRed, zoom = false,
+        onClick = onClick, modifier = modifier.height(48.dp), shape = shape,
+        color = if (outlined) Glass else Color.Transparent, outlined = outlined, zoom = false,
     ) {
-        Row(Modifier.align(Alignment.Center).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (!outlined) Box(Modifier.matchParentSize().background(AccentBrush))
+        Row(Modifier.align(Alignment.Center).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
             if (icon != null) {
                 Icon(icon, null, tint = Color.White, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
             }
-            Text(text, color = Color.White, fontWeight = FontWeight.SemiBold)
+            Text(text, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
     }
 }
 
+@Composable
+fun Chip(text: String, selected: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(50)
+    FocusCard(onClick = onClick, shape = shape, color = if (selected) Color.Transparent else Glass, outlined = !selected, zoom = false) {
+        if (selected) Box(Modifier.matchParentSize().background(AccentBrush))
+        Text(
+            text, Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+            color = if (selected) Color.White else Color(0xFFD5DAE6), fontSize = 14.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+        )
+    }
+}
+
+/** Gradient wala chhota tag (e.g. "LIVE", rating). */
+@Composable
+fun Badge(text: String, modifier: Modifier = Modifier, brush: Brush = AccentBrush) {
+    Text(
+        text, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White,
+        modifier = modifier.clip(RoundedCornerShape(6.dp)).background(brush).padding(horizontal = 7.dp, vertical = 2.dp),
+    )
+}
+
 /** Logo / poster; na ho to naam ka pehla harf. */
 @Composable
-fun Poster(url: String, name: String, modifier: Modifier, contentScale: ContentScale = ContentScale.Crop) {
-    Box(modifier.clip(RoundedCornerShape(8.dp)).background(Panel2), contentAlignment = Alignment.Center) {
+fun Poster(url: String, name: String, modifier: Modifier, contentScale: ContentScale = ContentScale.Crop, corner: Dp = 12.dp) {
+    Box(modifier.clip(RoundedCornerShape(corner)).background(GlassStrong), contentAlignment = Alignment.Center) {
         Text(
-            name.trim().take(1).uppercase(), color = BrandRed, fontSize = 28.sp, fontWeight = FontWeight.Bold,
+            name.trim().take(1).uppercase(), color = Accent, fontSize = 26.sp, fontWeight = FontWeight.Black,
         )
         if (url.isNotBlank()) {
             AsyncImage(model = url, contentDescription = name, contentScale = contentScale, modifier = Modifier.fillMaxSize())
         }
+    }
+}
+
+/** NX logo mark (gradient square + play). */
+@Composable
+fun LogoMark(size: Dp = 40.dp) {
+    Box(
+        Modifier.size(size).clip(RoundedCornerShape(size * 0.28f)).background(AccentBrush),
+        contentAlignment = Alignment.Center,
+    ) { Icon(NxIcons.Play, null, tint = Color.White, modifier = Modifier.size(size * 0.66f)) }
+}
+
+@Composable
+fun Logo(size: Int = 30) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        LogoMark((size * 1.4).dp)
+        Spacer(Modifier.width(10.dp))
+        Text("NX", fontSize = size.sp, fontWeight = FontWeight.Black, color = Color.White)
+        Text(" Player", fontSize = size.sp, fontWeight = FontWeight.Light, color = Color.White)
+    }
+}
+
+@Composable
+fun SectionTitle(text: String, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(width = 4.dp, height = 18.dp).clip(RoundedCornerShape(2.dp)).background(AccentBrush))
+        Spacer(Modifier.width(8.dp))
+        Text(text, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
