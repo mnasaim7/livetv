@@ -10,23 +10,29 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 sealed interface Screen {
+    data object Splash : Screen
     data object Accounts : Screen
     data object AddAccount : Screen
-    data object Home : Screen
-    data class Browse(val kind: Kind) : Screen
+    data object Main : Screen
+    data class Category(val kind: Kind, val catId: String, val search: Boolean = false) : Screen
     data class MovieDetail(val stream: Stream) : Screen
     data class SeriesDetail(val stream: Stream) : Screen
     data object Settings : Screen
 }
 
+enum class Tab { HOME, MOVIES, SERIES, LIVE }
+enum class SortMode(val label: String) { DEFAULT("Default"), AZ("A se Z"), ZA("Z se A"), NEWEST("Naye pehle") }
+
 const val CAT_ALL = "__all"
 const val CAT_FAV = "__fav"
 const val CAT_RECENT = "__recent"
+const val CAT_UNCAT = "__uncat"
 
 data class PlayItem(
     val title: String,
@@ -47,16 +53,26 @@ object Playback {
 
 data class AppVersion(val code: Int, val name: String, val apkUrl: String, val message: String)
 
+/** Ek qism (live/movies/series) ka poora data. */
+class KindData(val all: List<Stream>, val categories: List<Category>) {
+    val byCat: Map<String, List<Stream>> = all.groupBy { it.categoryId }
+    private val catIds = categories.map { it.id }.toHashSet()
+    val uncategorized: List<Stream> = all.filter { it.categoryId !in catIds }
+    val newest: List<Stream> by lazy { all.sortedByDescending { it.added } }
+}
+
 class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     val store = Store(app)
 
     // ---------- Navigation ----------
     val backStack = mutableStateListOf<Screen>()
-    val screen: Screen get() = backStack.lastOrNull() ?: Screen.Accounts
+    val screen: Screen get() = backStack.lastOrNull() ?: Screen.Splash
+    var tab by mutableStateOf(Tab.HOME)
 
     fun go(s: Screen) { backStack.add(s) }
     fun back(): Boolean {
+        if (screen == Screen.Main && tab != Tab.HOME) { tab = Tab.HOME; return true }
         if (backStack.size <= 1) return false
         backStack.removeAt(backStack.lastIndex)
         return true
@@ -74,6 +90,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var loginError by mutableStateOf<String?>(null)
     var update by mutableStateOf<AppVersion?>(null)
+    var sort by mutableStateOf(SortMode.DEFAULT)
 
     private var api: Xtream? = null
 
@@ -86,21 +103,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val res = withContext(Dispatchers.IO) { runCatching { x.login() } }
             loggingIn = false
             res.onSuccess { info ->
-                clearData()
+                if (account?.key != acc.key) clearData()
                 api = x
                 account = acc
                 userInfo = info
                 store.saveAccount(acc)
                 accounts = store.accounts()
                 refreshFavs()
-                reset(Screen.Home)
+                tab = Tab.HOME
+                reset(Screen.Main)
+                ensure(Kind.MOVIE); ensure(Kind.SERIES); ensure(Kind.LIVE)
             }.onFailure { e ->
                 if (auto) {
-                    // Internet na ho to bhi purana data/favorites chal jayein
+                    // Internet na ho to bhi purana (cache) data chal jaye
                     api = x
                     account = acc
                     refreshFavs()
                     loginError = e.message
+                    reset(Screen.Main)
+                    ensure(Kind.MOVIE); ensure(Kind.SERIES); ensure(Kind.LIVE)
                 } else {
                     loginError = e.message ?: "Login nahi hua"
                 }
@@ -114,7 +135,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         userInfo = null
         api = null
         clearData()
-        reset(Screen.Accounts)
+        reset(if (accounts.isEmpty()) Screen.AddAccount else Screen.Accounts)
     }
 
     fun deleteAccount(acc: Account) {
@@ -124,17 +145,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---------- Data ----------
-    val categories = mutableStateMapOf<Kind, List<Category>>()
-    val streams = mutableStateMapOf<String, List<Stream>>()
-    val loading = mutableStateMapOf<String, Boolean>()
-    val errors = mutableStateMapOf<String, String>()
+    val data = mutableStateMapOf<Kind, KindData>()
+    val loading = mutableStateMapOf<Kind, Boolean>()
+    val errors = mutableStateMapOf<Kind, String>()
     var favorites by mutableStateOf<List<Stream>>(emptyList())
         private set
     var recent by mutableStateOf<List<Stream>>(emptyList())
         private set
 
     private fun clearData() {
-        categories.clear(); streams.clear(); loading.clear(); errors.clear()
+        data.clear(); loading.clear(); errors.clear()
         movieInfo = null; seriesInfo = null
     }
 
@@ -152,79 +172,91 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         refreshFavs()
     }
 
-    private fun cacheKey(kind: Kind, cat: String) = "${account?.key.hashCode()}_${kind}_$cat"
-
-    fun loadCategories(kind: Kind, force: Boolean = false) {
-        val x = api ?: return
-        val key = "cats_$kind"
-        if (!force && categories[kind] != null) return
-        if (loading[key] == true) return
-        // Pehle cache dikhao (jaldi khulne ke liye)
-        if (categories[kind] == null) {
-            store.cache(cacheKey(kind, "cats"))?.let { c ->
-                runCatching { Store.catsFromJson(c) }.getOrNull()?.let { categories[kind] = it }
-            }
-        }
-        loading[key] = true
-        errors.remove(key)
-        viewModelScope.launch {
-            val r = withContext(Dispatchers.IO) {
-                runCatching {
-                    when (kind) {
-                        Kind.LIVE -> x.liveCategories()
-                        Kind.MOVIE -> x.vodCategories()
-                        Kind.SERIES -> x.seriesCategories()
-                    }
-                }
-            }
-            r.onSuccess {
-                categories[kind] = it
-                store.putCache(cacheKey(kind, "cats"), Store.catsToJson(it))
-            }.onFailure { errors[key] = it.message ?: "Load nahi hua" }
-            loading[key] = false
-        }
-    }
-
-    fun streamsKey(kind: Kind, cat: String) = "$kind|$cat"
-
-    fun loadStreams(kind: Kind, cat: String, force: Boolean = false) {
-        if (cat == CAT_FAV || cat == CAT_RECENT) return
-        val x = api ?: return
-        val key = streamsKey(kind, cat)
-        if (!force && streams[key] != null) return
-        if (loading[key] == true) return
-        loading[key] = true
-        errors.remove(key)
-        viewModelScope.launch {
-            val catId = if (cat == CAT_ALL) null else cat
-            val r = withContext(Dispatchers.IO) {
-                runCatching {
-                    when (kind) {
-                        Kind.LIVE -> x.liveStreams(catId)
-                        Kind.MOVIE -> x.vodStreams(catId)
-                        Kind.SERIES -> x.series(catId)
-                    }
-                }
-            }
-            r.onSuccess { streams[key] = it }
-                .onFailure { errors[key] = it.message ?: "Load nahi hua" }
-            loading[key] = false
-        }
-    }
-
-    fun itemsFor(kind: Kind, cat: String): List<Stream>? = when (cat) {
-        CAT_FAV -> favorites.filter { it.kind == kind }
-        CAT_RECENT -> recent.filter { it.kind == kind }
-        else -> streams[streamsKey(kind, cat)]
-    }
-
-    /** Player se wapas aane par resume/recent dobara parhne ke liye. */
-    var resumeTick by mutableIntStateOf(0)
-        private set
-
-    fun onResumeFromPlayer() {
-        resumeTick++
+    fun clearHistory() {
+        val a = account ?: return
+        store.clearHistory(a)
         refreshFavs()
+        resumeTick++
+    }
+
+    private fun catsKey(acc: Account, kind: Kind) = "${acc.key.hashCode()}_${kind}_cats"
+
+    /**
+     * Data load karo: pehle phone ka cache (foran), phir agar purana ho (12 ghante) ya
+     * force ho to server se naya.
+     */
+    fun ensure(kind: Kind, force: Boolean = false) {
+        val acc = account ?: return
+        if (loading[kind] == true) return
+        if (!force && data[kind] != null) return
+        loading[kind] = true
+        errors.remove(kind)
+        viewModelScope.launch {
+            // 1) Cache
+            if (!force && data[kind] == null) {
+                val cached = withContext(Dispatchers.IO) {
+                    val list = store.readStreams(acc, kind)
+                    val cats = store.cache(catsKey(acc, kind))?.let { runCatching { Store.catsFromJson(it) }.getOrNull() }
+                    if (list != null && cats != null) KindData(list, cats) else null
+                }
+                if (cached != null && account?.key == acc.key) data[kind] = cached
+            }
+            // 2) Server (agar cache nahi, purana, ya force)
+            val stale = store.streamsAgeMs(acc, kind) > 12 * 3600_000L
+            val x = api
+            if (x != null && (force || data[kind] == null || stale)) {
+                val r = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val cats = when (kind) {
+                            Kind.LIVE -> x.liveCategories()
+                            Kind.MOVIE -> x.vodCategories()
+                            Kind.SERIES -> x.seriesCategories()
+                        }
+                        val list = x.fetchAll(kind)
+                        store.writeStreams(acc, kind, list)
+                        store.putCache(catsKey(acc, kind), Store.catsToJson(cats))
+                        KindData(list, cats)
+                    }
+                }
+                if (account?.key == acc.key) {
+                    r.onSuccess { data[kind] = it }
+                        .onFailure { if (data[kind] == null) errors[kind] = it.message ?: "Data load nahi hua" }
+                }
+            }
+            loading[kind] = false
+        }
+    }
+
+    fun refreshAll() {
+        Kind.entries.forEach { ensure(it, force = true) }
+    }
+
+    fun categoryName(kind: Kind, cat: String): String = when (cat) {
+        CAT_ALL -> "All"
+        CAT_FAV -> "Favorites"
+        CAT_RECENT -> "Recent Watch"
+        CAT_UNCAT -> "UnCategories"
+        else -> data[kind]?.categories?.firstOrNull { it.id == cat }?.name ?: "Category"
+    }
+
+    /** Category ke items (sort ke saath). null = abhi load ho raha hai. */
+    fun itemsFor(kind: Kind, cat: String): List<Stream>? {
+        val d = data[kind]
+        val list = when (cat) {
+            CAT_FAV -> favorites.filter { it.kind == kind }
+            CAT_RECENT -> recent.filter { it.kind == kind }
+            CAT_ALL -> d?.all ?: return null
+            CAT_UNCAT -> d?.uncategorized ?: return null
+            else -> d?.byCat?.get(cat) ?: if (d == null) return null else emptyList()
+        }
+        return sorted(list)
+    }
+
+    fun sorted(list: List<Stream>): List<Stream> = when (sort) {
+        SortMode.DEFAULT -> list
+        SortMode.AZ -> list.sortedBy { it.name.lowercase() }
+        SortMode.ZA -> list.sortedByDescending { it.name.lowercase() }
+        SortMode.NEWEST -> list.sortedByDescending { it.added }
     }
 
     // ---------- Details ----------
@@ -236,6 +268,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var detailError by mutableStateOf<String?>(null)
         private set
+
+    /** Player se wapas aane par resume/recent dobara parhne ke liye. */
+    var resumeTick by mutableIntStateOf(0)
+        private set
+
+    fun onResumeFromPlayer() {
+        resumeTick++
+        refreshFavs()
+    }
+
+    fun open(s: Stream, onPlayLive: () -> Unit) {
+        when (s.kind) {
+            Kind.LIVE -> { playLive(listOf(s), 0); onPlayLive() }
+            Kind.MOVIE -> openMovie(s)
+            Kind.SERIES -> openSeries(s)
+        }
+    }
 
     fun openMovie(s: Stream) {
         movieInfo = null; detailError = null
@@ -262,7 +311,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---------- Playback ----------
-    /** Live channel: poori category ki list player ko do (channel up/down ke liye). */
     fun playLive(list: List<Stream>, index: Int) {
         val x = api ?: return
         val a = account ?: return
@@ -315,12 +363,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     init {
-        val cur = store.currentAccount()
-        if (cur != null) {
-            reset(Screen.Home)
-            login(cur, auto = true)
-        } else {
-            reset(if (accounts.isEmpty()) Screen.AddAccount else Screen.Accounts)
+        reset(Screen.Splash)
+        viewModelScope.launch {
+            delay(900)
+            val cur = store.currentAccount()
+            if (cur != null) login(cur, auto = true)
+            else reset(if (accounts.isEmpty()) Screen.AddAccount else Screen.Accounts)
         }
         checkUpdate()
     }

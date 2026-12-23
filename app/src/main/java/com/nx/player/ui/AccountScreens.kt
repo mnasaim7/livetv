@@ -57,7 +57,9 @@ fun Logo(size: Int = 30) {
 
 @Composable
 fun AccountsScreen(vm: AppViewModel) {
-    Column(Modifier.fillMaxSize().background(DarkBg).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize().background(DarkBg)) {
+    if (vm.backStack.size > 1) TopBar("Manage Profile", onBack = { vm.back() })
+    Column(Modifier.fillMaxSize().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.height(16.dp))
         Logo()
         Spacer(Modifier.height(20.dp))
@@ -86,6 +88,7 @@ fun AccountsScreen(vm: AppViewModel) {
             vm.loginError = null
             vm.go(Screen.AddAccount)
         }
+    }
     }
 }
 
@@ -170,6 +173,7 @@ fun SettingsScreen(vm: AppViewModel) {
     var hw by rememberSaveable { mutableStateOf(store.hardwareDecoding) }
     var hls by rememberSaveable { mutableStateOf(store.liveHls) }
     var autoNext by rememberSaveable { mutableStateOf(store.autoPlayNext) }
+    var ext by rememberSaveable { mutableStateOf(store.externalPlayer) }
 
     Column(Modifier.fillMaxSize().background(DarkBg)) {
         TopBar("Settings", onBack = { vm.back() })
@@ -200,6 +204,12 @@ fun SettingsScreen(vm: AppViewModel) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Chip("On", autoNext) { autoNext = true; store.autoPlayNext = true }
                     Chip("Off", !autoNext) { autoNext = false; store.autoPlayNext = false }
+                }
+            }
+            Section("Player") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Chip("NX Player (andar)", !ext) { ext = false; store.externalPlayer = false }
+                    Chip("External player (VLC/MX)", ext) { ext = true; store.externalPlayer = true }
                 }
             }
             vm.account?.let { acc ->

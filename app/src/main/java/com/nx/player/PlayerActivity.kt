@@ -139,6 +139,7 @@ class PlayerActivity : ComponentActivity() {
 
         ui.title = item.title
         ui.isLive = item.kind == Kind.LIVE
+        ui.kind = item.kind
         ui.position = "${i + 1} / ${list.size}"
         ui.hasPrev = ui.isLive || i > 0
         ui.hasNext = ui.isLive || i < list.lastIndex
@@ -243,8 +244,10 @@ class PlayerActivity : ComponentActivity() {
 
     private fun refreshTracks() {
         val p = mp ?: return
-        ui.audioTracks = p.audioTracks?.map { it.id to it.name }?.filter { it.first >= 0 } ?: emptyList()
-        ui.subTracks = p.spuTracks?.map { it.id to it.name } ?: emptyList()
+        ui.videoTracks = p.videoTracks?.map { it.id to (it.name ?: "") } ?: emptyList()
+        ui.audioTracks = p.audioTracks?.map { it.id to (it.name ?: "") } ?: emptyList()
+        ui.subTracks = p.spuTracks?.map { it.id to (it.name ?: "") } ?: emptyList()
+        ui.videoTrack = p.videoTrack
         ui.audioTrack = p.audioTrack
         ui.subTrack = p.spuTrack
     }
@@ -278,25 +281,32 @@ class PlayerActivity : ComponentActivity() {
     fun next() = playIndex(Playback.index + 1)
     fun prev() = playIndex(Playback.index - 1)
 
-    fun selectAudio(id: Int) { mp?.setAudioTrack(id); ui.audioTrack = id; ui.panel = null }
-    fun selectSub(id: Int) { mp?.setSpuTrack(id); ui.subTrack = id; ui.panel = null }
-
-    fun selectAspect(i: Int) {
-        val p = mp ?: return
-        ui.aspectIndex = i
-        p.setVideoScale(PlayerUi.aspects[i].second)
-        ui.panel = null
-        Toast.makeText(this, PlayerUi.aspects[i].first, Toast.LENGTH_SHORT).show()
+    fun openTracks(tab: Int) {
+        refreshTracks()
+        ui.tracksTab = tab
+        ui.panel = PlayerUi.PANEL_TRACKS
     }
 
-    fun selectSpeed(i: Int) {
-        ui.speedIndex = i
-        mp?.setRate(PlayerUi.speeds[i])
+    fun applyTracks(video: Int, audio: Int, sub: Int, speed: Int) {
+        val p = mp ?: return
+        if (video != ui.videoTrack) { p.setVideoTrack(video); ui.videoTrack = video }
+        if (audio != ui.audioTrack) { p.setAudioTrack(audio); ui.audioTrack = audio }
+        if (sub != ui.subTrack) { p.setSpuTrack(sub); ui.subTrack = sub }
+        if (speed != ui.speedIndex) { ui.speedIndex = speed; p.setRate(PlayerUi.speeds[speed]) }
         ui.panel = null
+        ui.showControls()
+    }
+
+    fun cycleAspect() {
+        val p = mp ?: return
+        val i = (ui.aspectIndex + 1) % PlayerUi.aspects.size
+        ui.aspectIndex = i
+        p.setVideoScale(PlayerUi.aspects[i].second)
+        Toast.makeText(this, PlayerUi.aspects[i].first, Toast.LENGTH_SHORT).show()
+        ui.showControls()
     }
 
     fun openPanel(name: String) {
-        if (name == PlayerUi.PANEL_AUDIO || name == PlayerUi.PANEL_SUB) refreshTracks()
         ui.panel = name
     }
 
@@ -305,6 +315,14 @@ class PlayerActivity : ComponentActivity() {
     // ---------------- TV remote ----------------
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && ui.locked && event.keyCode != KeyEvent.KEYCODE_BACK) {
+            // Lock: sirf OK dabane se unlock button dikhe
+            if (event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || event.keyCode == KeyEvent.KEYCODE_ENTER) {
+                if (ui.controlsVisible) ui.locked = false
+                ui.showControls()
+            }
+            return true
+        }
         if (event.action == KeyEvent.ACTION_DOWN && ui.panel == null) {
             val hidden = !ui.controlsVisible
             when (event.keyCode) {

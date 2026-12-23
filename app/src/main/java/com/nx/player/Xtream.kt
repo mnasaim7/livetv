@@ -2,6 +2,9 @@ package com.nx.player
 
 import android.net.Uri
 import android.util.Base64
+import android.util.JsonReader
+import android.util.JsonToken
+import java.io.InputStreamReader
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -181,42 +184,72 @@ class Xtream(val account: Account) {
     fun vodCategories() = categories("get_vod_categories")
     fun seriesCategories() = categories("get_series_categories")
 
-    private fun cat(categoryId: String?) = if (categoryId == null) "" else "&category_id=${enc(categoryId)}"
-
-    fun liveStreams(categoryId: String?): List<Stream> {
-        val a = arr(api("get_live_streams", cat(categoryId)))
-        return (0 until a.length()).map {
-            val o = a.getJSONObject(it)
-            Stream(
-                Kind.LIVE, o.optString("stream_id"), o.optString("name"), o.optString("stream_icon"),
-                o.optString("category_id"), epgId = o.optString("epg_channel_id"),
-                added = o.optString("added").toLongOrNull() ?: 0,
-            )
-        }
+    /** Connection kholta hai (gzip ke saath). */
+    private fun open(action: String): java.io.InputStream {
+        val url = "$base/player_api.php?username=${enc(u)}&password=${enc(p)}&action=$action"
+        val c = URL(url).openConnection() as HttpURLConnection
+        c.connectTimeout = 15_000
+        c.readTimeout = 120_000
+        c.setRequestProperty("User-Agent", "NXPlayer/1.0")
+        c.setRequestProperty("Accept-Encoding", "gzip")
+        val code = c.responseCode
+        if (code != 200) { c.disconnect(); throw XtreamException("Server ne jawab diya: HTTP $code") }
+        return if ("gzip".equals(c.contentEncoding, true)) java.util.zip.GZIPInputStream(c.inputStream) else c.inputStream
     }
 
-    fun vodStreams(categoryId: String?): List<Stream> {
-        val a = arr(api("get_vod_streams", cat(categoryId)))
-        return (0 until a.length()).map {
-            val o = a.getJSONObject(it)
-            Stream(
-                Kind.MOVIE, o.optString("stream_id"), o.optString("name"), o.optString("stream_icon"),
-                o.optString("category_id"), ext = o.optString("container_extension", "mp4"),
-                rating = o.optString("rating"), added = o.optString("added").toLongOrNull() ?: 0,
-            )
+    private fun JsonReader.str(): String = when (peek()) {
+        JsonToken.STRING, JsonToken.NUMBER -> nextString()
+        JsonToken.BOOLEAN -> nextBoolean().toString()
+        JsonToken.NULL -> { nextNull(); "" }
+        JsonToken.BEGIN_ARRAY -> {
+            // backdrop_path jaisi list: pehla item
+            var first = ""
+            beginArray()
+            while (hasNext()) { val v = str(); if (first.isEmpty()) first = v }
+            endArray()
+            first
         }
+        else -> { skipValue(); "" }
     }
 
-    fun series(categoryId: String?): List<Stream> {
-        val a = arr(api("get_series", cat(categoryId)))
-        return (0 until a.length()).map {
-            val o = a.getJSONObject(it)
-            Stream(
-                Kind.SERIES, o.optString("series_id"), o.optString("name"), o.optString("cover"),
-                o.optString("category_id"), rating = o.optString("rating"),
-                added = o.optString("last_modified").toLongOrNull() ?: 0,
-            )
+    /**
+     * Poori list ek dafa download (live / movies / series), streaming parse
+     * taake 70,000+ items par bhi memory na bhar jaye.
+     */
+    fun fetchAll(kind: Kind): List<Stream> {
+        val action = when (kind) {
+            Kind.LIVE -> "get_live_streams"
+            Kind.MOVIE -> "get_vod_streams"
+            Kind.SERIES -> "get_series"
         }
+        val out = ArrayList<Stream>(4096)
+        JsonReader(InputStreamReader(open(action), Charsets.UTF_8)).use { r ->
+            if (r.peek() != JsonToken.BEGIN_ARRAY) return emptyList()
+            r.beginArray()
+            while (r.hasNext()) {
+                if (r.peek() != JsonToken.BEGIN_OBJECT) { r.skipValue(); continue }
+                var id = ""; var name = ""; var icon = ""; var cat = ""; var ext = ""
+                var rating = ""; var epg = ""; var added = 0L
+                r.beginObject()
+                while (r.hasNext()) {
+                    when (r.nextName()) {
+                        "stream_id", "series_id" -> id = r.str()
+                        "name" -> name = r.str()
+                        "stream_icon", "cover" -> icon = r.str()
+                        "category_id" -> cat = r.str()
+                        "container_extension" -> ext = r.str()
+                        "rating" -> rating = r.str()
+                        "epg_channel_id" -> epg = r.str()
+                        "added", "last_modified" -> added = r.str().toLongOrNull() ?: added
+                        else -> r.skipValue()
+                    }
+                }
+                r.endObject()
+                if (id.isNotEmpty()) out.add(Stream(kind, id, name, icon, cat, ext, rating, epg, added))
+            }
+            r.endArray()
+        }
+        return out
     }
 
     private fun firstImage(v: Any?): String = when (v) {

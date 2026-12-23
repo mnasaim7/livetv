@@ -16,12 +16,14 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import com.nx.player.ui.AccountsScreen
 import com.nx.player.ui.AddAccountScreen
-import com.nx.player.ui.BrowseScreen
+import com.nx.player.ui.CategoryScreen
 import com.nx.player.ui.DarkBg
-import com.nx.player.ui.HomeScreen
+import com.nx.player.ui.MainScreen
+import com.nx.player.ui.SplashScreen
 import com.nx.player.ui.MovieDetailScreen
 import com.nx.player.ui.NxTheme
 import com.nx.player.ui.SeriesDetailScreen
@@ -38,7 +40,7 @@ class MainActivity : ComponentActivity() {
                 // Pehle register -> kam priority; screens ke apne BackHandler pehle chalenge
                 BackHandler { if (!vm.back()) finish() }
                 Box(Modifier.fillMaxSize().background(DarkBg).systemBarsPadding()) {
-                    App(vm, onPlay = { startActivity(Intent(this@MainActivity, PlayerActivity::class.java)) })
+                    App(vm, onPlay = { play() })
                 }
                 vm.update?.let { v ->
                     AlertDialog(
@@ -53,6 +55,21 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    private fun play() {
+        val item = Playback.items.getOrNull(Playback.index) ?: return
+        if (vm.store.externalPlayer) {
+            try {
+                val i = Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(item.url), "video/*")
+                    .putExtra("title", item.title)
+                startActivity(Intent.createChooser(i, item.title))
+                return
+            } catch (e: Exception) {
+                Toast.makeText(this, "External player nahi mila", Toast.LENGTH_SHORT).show()
+            }
+        }
+        startActivity(Intent(this, PlayerActivity::class.java))
     }
 
     override fun onResume() {
@@ -72,10 +89,11 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun App(vm: AppViewModel, onPlay: () -> Unit) {
     when (val s = vm.screen) {
+        Screen.Splash -> SplashScreen()
         Screen.Accounts -> AccountsScreen(vm)
         Screen.AddAccount -> AddAccountScreen(vm)
-        Screen.Home -> HomeScreen(vm, onPlay)
-        is Screen.Browse -> BrowseScreen(vm, s.kind, onPlay)
+        Screen.Main -> MainScreen(vm, onPlay)
+        is Screen.Category -> key(s) { CategoryScreen(vm, s.kind, s.catId, s.search, onPlay) }
         is Screen.MovieDetail -> MovieDetailScreen(vm, s.stream, onPlay)
         is Screen.SeriesDetail -> SeriesDetailScreen(vm, s.stream, onPlay)
         Screen.Settings -> SettingsScreen(vm)

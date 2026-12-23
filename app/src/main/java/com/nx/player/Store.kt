@@ -7,6 +7,7 @@ import org.json.JSONObject
 /** Phone mein saved cheezein: accounts, favorites, resume position, settings. */
 class Store(context: Context) {
 
+    private val dir = context.applicationContext.filesDir
     private val prefs = context.getSharedPreferences("nxplayer", Context.MODE_PRIVATE)
 
     // ---------- Accounts ----------
@@ -97,11 +98,59 @@ class Store(context: Context) {
         get() = prefs.getBoolean("autonext", true)
         set(v) { prefs.edit().putBoolean("autonext", v).apply() }
 
+    var externalPlayer: Boolean
+        get() = prefs.getBoolean("extplayer", false)
+        set(v) { prefs.edit().putBoolean("extplayer", v).apply() }
+
+    fun clearHistory(acc: Account) {
+        val e = prefs.edit().remove(recentKey(acc))
+        prefs.all.keys.filter { it.startsWith("pos_") || it.startsWith("len_") }.forEach { e.remove(it) }
+        e.apply()
+    }
+
+    // ---------- Poori list ka file cache ----------
+    private fun streamFile(acc: Account, kind: Kind) = java.io.File(dir, "list_${acc.key.hashCode()}_${kind.name}.txt")
+
+    fun writeStreams(acc: Account, kind: Kind, list: List<Stream>) {
+        val f = streamFile(acc, kind)
+        val tmp = java.io.File(dir, f.name + ".tmp")
+        tmp.bufferedWriter().use { w ->
+            for (s in list) {
+                w.write(listOf(s.id, s.name, s.icon, s.categoryId, s.ext, s.rating, s.epgId, s.added.toString())
+                    .joinToString(SEP) { it.replace('\n', ' ').replace(SEP, " ") })
+                w.write("\n")
+            }
+        }
+        tmp.renameTo(f)
+    }
+
+    fun readStreams(acc: Account, kind: Kind): List<Stream>? {
+        val f = streamFile(acc, kind)
+        if (!f.exists()) return null
+        return runCatching {
+            val out = ArrayList<Stream>(8192)
+            f.bufferedReader().useLines { lines ->
+                lines.forEach { line ->
+                    val p = line.split(SEP)
+                    if (p.size >= 8) out.add(Stream(kind, p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7].toLongOrNull() ?: 0))
+                }
+            }
+            out
+        }.getOrNull()
+    }
+
+    fun streamsAgeMs(acc: Account, kind: Kind): Long {
+        val f = streamFile(acc, kind)
+        return if (f.exists()) System.currentTimeMillis() - f.lastModified() else Long.MAX_VALUE
+    }
+
     // ---------- Simple cache (low internet ke liye) ----------
     fun cache(key: String): String? = prefs.getString("cache_$key", null)
     fun putCache(key: String, value: String) { prefs.edit().putString("cache_$key", value).apply() }
 
     companion object {
+        private const val SEP = "\u001F"
+
         fun catsToJson(c: List<Category>) = JSONArray(c.map { JSONObject().put("id", it.id).put("name", it.name) }).toString()
         fun catsFromJson(s: String): List<Category> {
             val a = JSONArray(s)
