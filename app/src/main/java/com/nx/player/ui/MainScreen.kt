@@ -92,80 +92,72 @@ fun SplashScreen() {
 
 @Composable
 fun MainScreen(vm: AppViewModel, onPlay: () -> Unit) {
-    Row(Modifier.fillMaxSize()) {
-        SideRail(vm)
-        Box(Modifier.weight(1f).fillMaxHeight()) {
-            when (vm.tab) {
-                Tab.HOME -> HomeTab(vm, onPlay)
-                Tab.MOVIES -> VodTab(vm, Kind.MOVIE)
-                Tab.SERIES -> VodTab(vm, Kind.SERIES)
-                Tab.LIVE -> LiveTab(vm)
-            }
+    Box(Modifier.fillMaxSize()) {
+        when (vm.tab) {
+            Tab.HOME -> HomeTab(vm, onPlay)
+            Tab.MOVIES -> VodTab(vm, Kind.MOVIE)
+            Tab.SERIES -> VodTab(vm, Kind.SERIES)
+            Tab.LIVE -> LiveTab(vm)
         }
+        BottomNav(vm, Modifier.align(Alignment.BottomCenter))
     }
 }
 
 private val navItems = listOf(
     Triple(Tab.HOME, NxIcons.Home, "Home"),
-    Triple(Tab.LIVE, NxIcons.LiveTv, "Live"),
+    Triple(Tab.LIVE, NxIcons.LiveTv, "Live TV"),
     Triple(Tab.MOVIES, NxIcons.Reel, "Movies"),
     Triple(Tab.SERIES, NxIcons.Clapper, "Series"),
 )
 
-/** Baayein taraf glass menu bar. */
+/** Neeche tairta hua glass menu. */
 @Composable
-private fun SideRail(vm: AppViewModel) {
-    val shape = RoundedCornerShape(26.dp)
-    Column(
-        Modifier.fillMaxHeight().padding(start = 8.dp, top = 10.dp, bottom = 10.dp).width(72.dp)
-            .clip(shape).background(Sheet.copy(alpha = 0.94f)).border(1.dp, GlassBorder, shape)
-            .padding(vertical = 14.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+private fun BottomNav(vm: AppViewModel, modifier: Modifier) {
+    val shape = RoundedCornerShape(33.dp)
+    Row(
+        modifier.padding(horizontal = 14.dp, vertical = 14.dp).fillMaxWidth().height(66.dp)
+            .clip(shape).background(Sheet.copy(alpha = 0.96f)).border(1.dp, GlassBorder, shape)
+            .padding(horizontal = 8.dp),
+        horizontalArrangement = Arrangement.SpaceAround,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        LogoMark(40.dp)
-        Spacer(Modifier.height(12.dp))
-        navItems.forEach { (t, icon, label) -> RailItem(icon, label, vm.tab == t) { vm.tab = t } }
-        RailItem(NxIcons.Search, "Search", false) {
-            val kind = when (vm.tab) { Tab.LIVE -> Kind.LIVE; Tab.SERIES -> Kind.SERIES; else -> Kind.MOVIE }
-            vm.go(Screen.Category(kind, CAT_ALL, search = true))
-        }
-        Spacer(Modifier.weight(1f))
-        RailItem(NxIcons.Settings, "Settings", false) { vm.go(Screen.Settings) }
-        FocusCard(onClick = { vm.go(Screen.Accounts) }, shape = CircleShape, color = Color.Transparent, outlined = false, modifier = Modifier.size(44.dp)) {
-            Box(Modifier.align(Alignment.Center)) { Avatar(vm.account?.name ?: "N", 38) }
-        }
-    }
-}
-
-@Composable
-private fun RailItem(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
-    FocusCard(
-        onClick = onClick, shape = RoundedCornerShape(16.dp), color = Color.Transparent,
-        outlined = false, zoom = false, modifier = Modifier.size(width = 58.dp, height = 56.dp),
-    ) {
-        if (selected) Box(Modifier.matchParentSize().background(AccentBrush))
-        Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(icon, label, tint = if (selected) Color.White else TextDim, modifier = Modifier.size(22.dp))
-            Text(label, fontSize = 10.sp, color = if (selected) Color.White else TextDim, maxLines = 1,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+        navItems.forEach { (t, icon, label) ->
+            val sel = vm.tab == t
+            FocusCard(
+                onClick = { vm.tab = t }, shape = RoundedCornerShape(24.dp),
+                color = Color.Transparent, outlined = false, zoom = false,
+                modifier = Modifier.height(48.dp),
+            ) {
+                if (sel) Box(Modifier.matchParentSize().background(AccentBrush))
+                Row(
+                    Modifier.align(Alignment.Center).padding(horizontal = if (sel) 16.dp else 13.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(icon, label, tint = if (sel) Color.White else TextDim, modifier = Modifier.size(22.dp))
+                    if (sel) Text("  $label", fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+            }
         }
     }
 }
 
 /** Har tab ka header. */
 @Composable
-private fun Header(title: String, subtitle: String?, actions: @Composable () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 12.dp, top = 14.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun Header(vm: AppViewModel, title: String, subtitle: String?, onSearch: () -> Unit, actions: @Composable () -> Unit = {}) {
+    Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 14.dp, top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 26.sp, fontWeight = FontWeight.Black, color = Color.White)
-            if (subtitle != null) Text(subtitle, fontSize = 13.sp, color = TextDim)
+            Text(title, fontSize = 26.sp, fontWeight = FontWeight.Black, color = Color.White, maxLines = 1)
+            if (subtitle != null) Text(subtitle, fontSize = 13.sp, color = TextDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { actions() }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            actions()
+            GlassIcon(NxIcons.Search, "Search", onClick = onSearch)
+            GlassIcon(NxIcons.Settings, "Settings") { vm.go(Screen.Settings) }
+        }
     }
 }
 
-private val navBarSpace = 20.dp
+private val navBarSpace = 100.dp
 
 // ======================= Home =======================
 
@@ -188,24 +180,12 @@ private fun HomeTab(vm: AppViewModel, onPlay: () -> Unit) {
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = navBarSpace)) {
         item {
-            Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 14.dp, bottom = 4.dp)) {
-                Text("NX Player", fontSize = 26.sp, fontWeight = FontWeight.Black)
-                vm.account?.let { Text("Welcome back, ${it.name}", fontSize = 13.sp, color = TextDim, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-            }
+            Header(vm, "NX Player", vm.account?.let { "Welcome back, ${it.name}" }, onSearch = { vm.go(Screen.Category(Kind.MOVIE, CAT_ALL, search = true)) })
         }
         vm.loginError?.let { e ->
             item { Text("Offline: $e. Showing saved content.", color = ErrorText, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
         }
         if (featured.isNotEmpty()) item { Hero(vm, featured, onPlay) }
-
-        // Quick access tiles
-        item {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                QuickTile(NxIcons.LiveTv, "Live TV", live?.all?.size, Modifier.weight(1f)) { vm.tab = Tab.LIVE }
-                QuickTile(NxIcons.Reel, "Movies", movies?.all?.size, Modifier.weight(1f)) { vm.tab = Tab.MOVIES }
-                QuickTile(NxIcons.Clapper, "Series", series?.all?.size, Modifier.weight(1f)) { vm.tab = Tab.SERIES }
-            }
-        }
 
         if (movies == null && series == null) {
             item {
@@ -221,9 +201,10 @@ private fun HomeTab(vm: AppViewModel, onPlay: () -> Unit) {
                 }
             }
         }
-        if (vm.recent.isNotEmpty()) item {
-            SectionRow("Continue Watching", null, null, vm.recent.take(20)) { vm.open(it, onPlay) }
-        }
+        val cont = vm.recent.filter { it.kind != Kind.LIVE }.take(15)
+        if (cont.isNotEmpty()) item { ContinueRow(vm, cont, onPlay) }
+        val liveNow = vm.liveNow
+        if (liveNow.isNotEmpty()) item { LiveNowRow(vm, liveNow, onPlay) }
         if (newMovies.isNotEmpty()) item {
             SectionRow("New Movies", null, { vm.tab = Tab.MOVIES }, newMovies) { vm.open(it, onPlay) }
         }
@@ -255,6 +236,106 @@ private fun QuickTile(icon: ImageVector, label: String, count: Int?, modifier: M
     }
 }
 
+
+// ---------- Continue Watching ----------
+@Composable
+private fun ContinueRow(vm: AppViewModel, items: List<Stream>, onPlay: () -> Unit) {
+    @Suppress("UNUSED_VARIABLE") val tick = vm.resumeTick
+    Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            SectionTitle("Continue Watching", Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(10.dp))
+        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            itemsIndexed(items, key = { i, s -> "$i-${s.favKey}" }) { _, s ->
+                val key = "movie_${s.id}"
+                val pos = if (s.kind == Kind.MOVIE) vm.store.resumePosition(key) else 0L
+                val len = if (s.kind == Kind.MOVIE) vm.store.resumeLength(key) else 0L
+                val sub = when {
+                    s.kind == Kind.SERIES -> "Series · continue watching"
+                    len > 0 -> "${formatTime(len - pos)} left"
+                    else -> "Movie"
+                }
+                FocusCard(onClick = {
+                    if (s.kind == Kind.MOVIE && pos > 0) { vm.playMovie(s, s.ext.ifBlank { "mp4" }); onPlay() } else vm.open(s, onPlay)
+                }, modifier = Modifier.width(210.dp), shape = RoundedCornerShape(16.dp)) {
+                    Column {
+                        Box(Modifier.fillMaxWidth().height(96.dp)) {
+                            Poster(s.icon, s.name, Modifier.fillMaxSize(), corner = 0.dp)
+                            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f)))))
+                            Box(
+                                Modifier.align(Alignment.BottomStart).padding(10.dp).size(32.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.6f)),
+                                contentAlignment = Alignment.Center,
+                            ) { Icon(NxIcons.Play, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
+                            if (len > 0) {
+                                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color.White.copy(alpha = 0.2f)))
+                                Box(
+                                    Modifier.align(Alignment.BottomStart).fillMaxWidth((pos.toFloat() / len).coerceIn(0.02f, 1f)).height(4.dp)
+                                        .background(AccentBrush),
+                                )
+                            }
+                        }
+                        Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                            Text(s.name, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(sub, fontSize = 11.sp, color = TextDim, maxLines = 1)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------- Live Now ----------
+@Composable
+private fun LiveNowRow(vm: AppViewModel, items: List<Pair<Stream, String>>, onPlay: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            SectionTitle("Live Now", Modifier.weight(1f))
+            FocusCard(onClick = { vm.shuffleLiveNow() }, shape = RoundedCornerShape(50), zoom = false) {
+                Row(Modifier.padding(horizontal = 12.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(NxIcons.Refresh, null, tint = Color.White, modifier = Modifier.size(14.dp))
+                    Text(" Shuffle", fontSize = 12.sp)
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            FocusCard(onClick = { vm.tab = Tab.LIVE }, shape = RoundedCornerShape(50), zoom = false) {
+                Row(Modifier.padding(start = 12.dp, end = 6.dp, top = 5.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("See all", fontSize = 12.sp)
+                    Icon(NxIcons.Chevron, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            itemsIndexed(items, key = { i, p -> "$i-${p.first.favKey}" }) { i, (s, cat) ->
+                FocusCard(
+                    onClick = { vm.playLive(items.map { it.first }, i); onPlay() },
+                    color = Color.Transparent, outlined = false, shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.width(84.dp),
+                ) {
+                    Column(Modifier.padding(vertical = 4.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.size(72.dp)) {
+                            Box(Modifier.size(70.dp).clip(CircleShape).background(AccentBrush).padding(2.5.dp)) {
+                                Box(
+                                    Modifier.fillMaxSize().clip(CircleShape).background(Sheet).padding(9.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Poster(s.icon, s.name, Modifier.fillMaxSize(), contentScale = ContentScale.Fit, corner = 30.dp)
+                                }
+                            }
+                            Badge("LIVE", Modifier.align(Alignment.BottomCenter))
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(s.name, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                        Text(cat, fontSize = 10.sp, color = TextDim, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                    }
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun Hero(vm: AppViewModel, featured: List<Stream>, onPlay: () -> Unit) {
@@ -268,7 +349,7 @@ private fun Hero(vm: AppViewModel, featured: List<Stream>, onPlay: () -> Unit) {
     Column(Modifier.padding(top = 8.dp)) {
         HorizontalPager(
             state = pager, contentPadding = PaddingValues(horizontal = 16.dp), pageSpacing = 12.dp,
-            modifier = Modifier.fillMaxWidth().height(230.dp),
+            modifier = Modifier.fillMaxWidth().height(210.dp),
         ) { page ->
             val s = featured[page]
             val shape = RoundedCornerShape(22.dp)
@@ -386,8 +467,8 @@ private fun VodTab(vm: AppViewModel, kind: Kind) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        Header(title, d?.let { "${fmt(it.all.size)} titles · ${it.categories.size} categories" }) {
-            GlassIcon(NxIcons.Search, "Search") { vm.go(Screen.Category(kind, CAT_ALL, search = true)) }
+        Header(vm, title, d?.let { "${fmt(it.all.size)} titles · ${it.categories.size} categories" },
+            onSearch = { vm.go(Screen.Category(kind, CAT_ALL, search = true)) }) {
             GlassIcon(NxIcons.Sort, "Sort") { showSort = true }
         }
         when {
@@ -412,8 +493,8 @@ private fun LiveTab(vm: AppViewModel) {
     val d = vm.data[Kind.LIVE]
     var showSort by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
-        Header("Live TV", d?.let { "${fmt(it.all.size)} channels" }) {
-            GlassIcon(NxIcons.Search, "Search") { vm.go(Screen.Category(Kind.LIVE, CAT_ALL, search = true)) }
+        Header(vm, "Live TV", d?.let { "${fmt(it.all.size)} channels" },
+            onSearch = { vm.go(Screen.Category(Kind.LIVE, CAT_ALL, search = true)) }) {
             GlassIcon(NxIcons.Sort, "Sort") { showSort = true }
         }
         when {

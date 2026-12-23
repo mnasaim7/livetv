@@ -155,6 +155,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun clearData() {
         data.clear(); loading.clear(); errors.clear()
+        liveNow = emptyList(); liveNowFor = null
         movieInfo = null; seriesInfo = null
     }
 
@@ -199,7 +200,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     val cats = store.cache(catsKey(acc, kind))?.let { runCatching { Store.catsFromJson(it) }.getOrNull() }
                     if (list != null && cats != null) KindData(list, cats) else null
                 }
-                if (cached != null && account?.key == acc.key) data[kind] = cached
+                if (cached != null && account?.key == acc.key) {
+                    data[kind] = cached
+                    if (kind == Kind.LIVE && liveNowFor == null) shuffleLiveNow()
+                }
             }
             // 2) Server (agar cache nahi, purana, ya force)
             val stale = store.streamsAgeMs(acc, kind) > 12 * 3600_000L
@@ -219,12 +223,61 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
                 if (account?.key == acc.key) {
-                    r.onSuccess { data[kind] = it }
+                    r.onSuccess {
+                        data[kind] = it
+                        if (kind == Kind.LIVE && (liveNowFor == null || liveNow.isEmpty())) shuffleLiveNow()
+                    }
                         .onFailure { if (data[kind] == null) errors[kind] = it.message ?: "Could not load content" }
                 }
             }
             loading[kind] = false
         }
+    }
+
+    // ---------- Live Now (har dafa naye, mixed channels) ----------
+    var liveNow by mutableStateOf<List<Pair<Stream, String>>>(emptyList())
+        private set
+    private var liveNowFor: KindData? = null
+
+    private val liveGroups = listOf(
+        listOf("sport", "football", "cricket", "soccer", "nba", "ufc", "wwe", "f1"),
+        listOf("movie", "cinema", "film", "box office"),
+        listOf("news"),
+        listOf("kid", "cartoon", "child", "junior"),
+        listOf("music", "song"),
+        listOf("entertain", "drama", "series", "general"),
+        listOf("doc", "nature", "discovery", "history"),
+    )
+
+    private fun goodChannel(s: Stream): Boolean {
+        val n = s.name.trim()
+        if (n.length < 2) return false
+        if (n.first() in "#-=*•~_|★") return false
+        return n.count { it.isLetterOrDigit() } >= 2
+    }
+
+    fun shuffleLiveNow() {
+        val d = data[Kind.LIVE] ?: return
+        liveNowFor = d
+        val rnd = kotlin.random.Random(System.nanoTime())
+        val catName = d.categories.associate { it.id to it.name }
+        val picks = mutableListOf<Pair<Stream, String>>()
+        val used = HashSet<String>()
+        for (keys in liveGroups) {
+            val cats = d.categories.filter { c -> keys.any { k -> c.name.contains(k, ignoreCase = true) } }
+            if (cats.isEmpty()) continue
+            val pool = cats.flatMap { d.byCat[it.id] ?: emptyList() }.filter { goodChannel(it) }
+            val withLogo = pool.filter { it.icon.isNotBlank() }.ifEmpty { pool }
+            withLogo.shuffled(rnd).take(3).forEach {
+                if (used.add(it.id)) picks.add(it to (catName[it.categoryId] ?: ""))
+            }
+        }
+        if (picks.size < 12) {
+            d.all.filter { goodChannel(it) && it.icon.isNotBlank() && it.id !in used }
+                .shuffled(rnd).take(14 - picks.size)
+                .forEach { used.add(it.id); picks.add(it to (catName[it.categoryId] ?: "")) }
+        }
+        liveNow = picks.shuffled(rnd).take(16)
     }
 
     fun refreshAll() {
