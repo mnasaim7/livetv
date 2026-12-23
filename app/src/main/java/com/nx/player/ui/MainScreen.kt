@@ -92,48 +92,63 @@ fun SplashScreen() {
 
 @Composable
 fun MainScreen(vm: AppViewModel, onPlay: () -> Unit) {
-    Box(Modifier.fillMaxSize()) {
-        when (vm.tab) {
-            Tab.HOME -> HomeTab(vm, onPlay)
-            Tab.MOVIES -> VodTab(vm, Kind.MOVIE)
-            Tab.SERIES -> VodTab(vm, Kind.SERIES)
-            Tab.LIVE -> LiveTab(vm)
+    Row(Modifier.fillMaxSize()) {
+        SideRail(vm)
+        Box(Modifier.weight(1f).fillMaxHeight()) {
+            when (vm.tab) {
+                Tab.HOME -> HomeTab(vm, onPlay)
+                Tab.MOVIES -> VodTab(vm, Kind.MOVIE)
+                Tab.SERIES -> VodTab(vm, Kind.SERIES)
+                Tab.LIVE -> LiveTab(vm)
+            }
         }
-        BottomNav(vm, Modifier.align(Alignment.BottomCenter))
     }
 }
 
 private val navItems = listOf(
     Triple(Tab.HOME, NxIcons.Home, "Home"),
-    Triple(Tab.LIVE, NxIcons.LiveTv, "Live TV"),
+    Triple(Tab.LIVE, NxIcons.LiveTv, "Live"),
     Triple(Tab.MOVIES, NxIcons.Reel, "Movies"),
     Triple(Tab.SERIES, NxIcons.Clapper, "Series"),
 )
 
-/** Neeche tairta hua glass navigation bar. */
+/** Baayein taraf glass menu bar. */
 @Composable
-private fun BottomNav(vm: AppViewModel, modifier: Modifier) {
-    val shape = RoundedCornerShape(30.dp)
-    Row(
-        modifier.padding(horizontal = 16.dp, vertical = 12.dp).fillMaxWidth().height(62.dp)
+private fun SideRail(vm: AppViewModel) {
+    val shape = RoundedCornerShape(26.dp)
+    Column(
+        Modifier.fillMaxHeight().padding(start = 8.dp, top = 10.dp, bottom = 10.dp).width(72.dp)
             .clip(shape).background(Sheet.copy(alpha = 0.94f)).border(1.dp, GlassBorder, shape)
-            .padding(horizontal = 6.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(vertical = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        navItems.forEach { (t, icon, label) ->
-            val sel = vm.tab == t
-            FocusCard(
-                onClick = { vm.tab = t }, shape = RoundedCornerShape(24.dp),
-                color = Color.Transparent, outlined = false, zoom = false,
-                modifier = Modifier.height(46.dp).then(if (sel) Modifier.weight(1.6f) else Modifier.weight(1f)),
-            ) {
-                if (sel) Box(Modifier.matchParentSize().background(AccentBrush))
-                Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(icon, label, tint = if (sel) Color.White else TextDim, modifier = Modifier.size(22.dp))
-                    if (sel) Text("  $label", fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                }
-            }
+        LogoMark(40.dp)
+        Spacer(Modifier.height(12.dp))
+        navItems.forEach { (t, icon, label) -> RailItem(icon, label, vm.tab == t) { vm.tab = t } }
+        RailItem(NxIcons.Search, "Search", false) {
+            val kind = when (vm.tab) { Tab.LIVE -> Kind.LIVE; Tab.SERIES -> Kind.SERIES; else -> Kind.MOVIE }
+            vm.go(Screen.Category(kind, CAT_ALL, search = true))
+        }
+        Spacer(Modifier.weight(1f))
+        RailItem(NxIcons.Settings, "Settings", false) { vm.go(Screen.Settings) }
+        FocusCard(onClick = { vm.go(Screen.Accounts) }, shape = CircleShape, color = Color.Transparent, outlined = false, modifier = Modifier.size(44.dp)) {
+            Box(Modifier.align(Alignment.Center)) { Avatar(vm.account?.name ?: "N", 38) }
+        }
+    }
+}
+
+@Composable
+private fun RailItem(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
+    FocusCard(
+        onClick = onClick, shape = RoundedCornerShape(16.dp), color = Color.Transparent,
+        outlined = false, zoom = false, modifier = Modifier.size(width = 58.dp, height = 56.dp),
+    ) {
+        if (selected) Box(Modifier.matchParentSize().background(AccentBrush))
+        Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(icon, label, tint = if (selected) Color.White else TextDim, modifier = Modifier.size(22.dp))
+            Text(label, fontSize = 10.sp, color = if (selected) Color.White else TextDim, maxLines = 1,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
         }
     }
 }
@@ -150,7 +165,7 @@ private fun Header(title: String, subtitle: String?, actions: @Composable () -> 
     }
 }
 
-private val navBarSpace = 96.dp
+private val navBarSpace = 20.dp
 
 // ======================= Home =======================
 
@@ -173,17 +188,9 @@ private fun HomeTab(vm: AppViewModel, onPlay: () -> Unit) {
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = navBarSpace)) {
         item {
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                LogoMark(38.dp)
-                Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                    Text("NX Player", fontSize = 20.sp, fontWeight = FontWeight.Black)
-                    vm.account?.let { Text("Hi, ${it.name}", fontSize = 12.sp, color = TextDim, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                }
-                GlassIcon(NxIcons.Search, "Search") { vm.go(Screen.Category(Kind.MOVIE, CAT_ALL, search = true)) }
-                Spacer(Modifier.width(8.dp))
-                FocusCard(onClick = { vm.go(Screen.Settings) }, shape = CircleShape, color = Color.Transparent, outlined = false, modifier = Modifier.size(42.dp)) {
-                    Box(Modifier.align(Alignment.Center)) { Avatar(vm.account?.name ?: "N", 38) }
-                }
+            Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 14.dp, bottom = 4.dp)) {
+                Text("NX Player", fontSize = 26.sp, fontWeight = FontWeight.Black)
+                vm.account?.let { Text("Welcome back, ${it.name}", fontSize = 13.sp, color = TextDim, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
         }
         vm.loginError?.let { e ->

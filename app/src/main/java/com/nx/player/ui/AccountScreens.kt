@@ -289,6 +289,17 @@ fun SettingsScreen(vm: AppViewModel) {
             SettingsGroup("About", NxIcons.Info) {
                 InfoRow("App", "NX Player")
                 InfoRow("Version", com.nx.player.BuildConfig.VERSION_NAME)
+                Divider()
+                Row(
+                    Modifier.fillMaxWidth().padding(16.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Made with ", color = TextDim, fontSize = 14.sp)
+                    Icon(NxIcons.Heart, "love", tint = Accent, modifier = Modifier.size(18.dp))
+                    Text(" by ", color = TextDim, fontSize = 14.sp)
+                    Text("Naveed Saim", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                }
             }
             Spacer(Modifier.height(24.dp))
         }
