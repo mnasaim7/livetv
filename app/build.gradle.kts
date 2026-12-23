@@ -15,7 +15,7 @@ android {
 
     defaultConfig {
         applicationId = "com.nx.livetv"
-        minSdk = 24
+        minSdk = 21
         targetSdk = 35
         versionCode = ciVersion
         versionName = "1.0.$ciVersion"
@@ -29,6 +29,9 @@ android {
             storePassword = "nxtv12345"
             keyAlias = "nxtv"
             keyPassword = "nxtv12345"
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
         }
     }
 
