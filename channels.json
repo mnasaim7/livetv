@@ -1,0 +1,42 @@
+{
+  "notice": "Welcome! Naye channels jald aa rahe hain.",
+  "categories": ["Live", "Movies"],
+  "items": [
+    {
+      "id": "1",
+      "title": "Test Live Stream",
+      "category": "Live",
+      "poster": "",
+      "url": "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8"
+    },
+    {
+      "id": "2",
+      "title": "Apple Test Stream",
+      "category": "Live",
+      "poster": "",
+      "url": "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_ts/master.m3u8"
+    },
+    {
+      "id": "3",
+      "title": "Big Buck Bunny",
+      "category": "Movies",
+      "poster": "",
+      "url": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4"
+    },
+    {
+      "id": "4",
+      "title": "Sintel",
+      "category": "Movies",
+      "poster": "",
+      "url": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4"
+    },
+    {
+      "id": "5",
+      "title": "Tears of Steel",
+      "category": "Movies",
+      "poster": "",
+      "url": "https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8",
+      "enabled": true
+    }
+  ]
+}

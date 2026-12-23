@@ -1,0 +1,74 @@
+name: Build APK
+
+on:
+  push:
+    paths-ignore:
+      - 'channels.json'
+      - 'version.json'
+      - '**.md'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-apk
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Extract project.zip (sirf pehli dafa)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ -f project.zip ]; then
+            unzip -o -q project.zip
+            rm project.zip
+            git add -A
+            git commit -m "Project files extract kiye"
+            git push
+          fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Build APK
+        run: |
+          gradle assembleRelease --no-daemon \
+            -PrepoSlug=${{ github.repository }} \
+            -PbranchName=${{ github.ref_name }} \
+            -PversionCode=${{ github.run_number }}
+          cp app/build/outputs/apk/release/app-release.apk LiveTV.apk
+
+      - name: Release banao
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: Live TV 1.0.${{ github.run_number }}
+          files: LiveTV.apk
+          make_latest: true
+
+      - name: version.json update
+        run: |
+          git pull -q --rebase origin ${{ github.ref_name }}
+          cat > version.json <<JSON
+          {
+            "version_code": ${{ github.run_number }},
+            "version_name": "1.0.${{ github.run_number }}",
+            "apk_url": "https://github.com/${{ github.repository }}/releases/latest/download/LiveTV.apk",
+            "message": "Naya version 1.0.${{ github.run_number }} available hai."
+          }
+          JSON
+          git add version.json
+          git commit -m "version.json -> ${{ github.run_number }}" || true
+          git push
