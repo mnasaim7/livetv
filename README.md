@@ -1,30 +1,23 @@
-# Live TV (Android) — GitHub par zero cost
+# NX Player — Xtream IPTV Player (Android phone + TV)
 
-## Links kaise badlein (Admin panel = channels.json)
-1. Repo mein `channels.json` kholen → pencil (Edit) dabayein.
-2. Link badlein / naya item add karein → **Commit changes**.
-3. Jo users ki app khuli hai unke paas 30 sec – 2 min mein update aa jayega.
+## APK download
+- **NXPlayer.apk** — har device par chalti hai (sab se aasaan)
+- **NXPlayer-arm64.apk** — naye phones (chhoti file)
+- **NXPlayer-armv7.apk** — purane phones / Android TV box (chhoti file)
 
-Har item ke fields:
+Link: https://github.com/mnasaim7/livetv/releases/latest
 
-| Field | Zaroori? | Matlab |
-|---|---|---|
-| `id` | haan | Har item ka alag number |
-| `title` | haan | Naam |
-| `category` | haan | Tab ka naam (Live, Movies, Sports...) |
-| `url` | haan | Stream link (.m3u8, .mpd, .mp4) |
-| `poster` | nahi | Tasveer ka link |
-| `enabled` | nahi | `false` likhein to item chhup jayega |
-| `user_agent` | nahi | Kuch IPTV links ke liye |
-| `referer` | nahi | Kuch IPTV links ke liye |
+## Features
+- Xtream Codes login (Server URL + Username + Password) ya M3U link paste
+- Kai playlists save, account expiry / connections
+- Live TV, Movies, Series — categories, search, favorites, haal hi mein dekha
+- Movie / series details (poster, plot, cast, rating), seasons & episodes
+- Resume (jahan chhora wahan se), agla episode khud
+- VLC player: play/pause, seek, ±10s, audio track, subtitles, screen size, speed,
+  channel list, channel up/down, EPG (abhi / agla), auto-reconnect
+- Buffer setting (slow internet), hardware/software decoder, TS/HLS
+- Android TV remote support
 
-`notice` mein likhi line app ke upar laal patti mein dikhti hai (khali chhorein to nahi dikhegi).
-
-**Dhyan:** Har item ke baad comma `,` lagta hai, aakhri item ke baad nahi. JSON ghalat hui to app purana data dikhati rahegi aur upar error likh degi.
-
-## APK kahan milegi
-Repo → **Releases** → latest → `LiveTV.apk`.
-Code mein koi bhi tabdeeli commit karein to GitHub Actions khud nayi APK bana deta hai, aur purani app users ko "Naya version" ka message dikhati hai.
-
-## App ka naam badalna
-`app/src/main/res/values/strings.xml` → `app_name`.
+## Naya version
+Code mein koi bhi tabdeeli commit karein → GitHub Actions khud nayi APK bana kar Release mein daal deta hai,
+aur purani app users ko "Naya version" ka message dikhati hai.

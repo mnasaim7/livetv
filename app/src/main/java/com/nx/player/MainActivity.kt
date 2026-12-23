@@ -1,0 +1,83 @@
+package com.nx.player
+
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.viewModels
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import com.nx.player.ui.AccountsScreen
+import com.nx.player.ui.AddAccountScreen
+import com.nx.player.ui.BrowseScreen
+import com.nx.player.ui.DarkBg
+import com.nx.player.ui.HomeScreen
+import com.nx.player.ui.MovieDetailScreen
+import com.nx.player.ui.NxTheme
+import com.nx.player.ui.SeriesDetailScreen
+import com.nx.player.ui.SettingsScreen
+
+class MainActivity : ComponentActivity() {
+
+    private val vm: AppViewModel by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent {
+            NxTheme {
+                // Pehle register -> kam priority; screens ke apne BackHandler pehle chalenge
+                BackHandler { if (!vm.back()) finish() }
+                Box(Modifier.fillMaxSize().background(DarkBg).systemBarsPadding()) {
+                    App(vm, onPlay = { startActivity(Intent(this@MainActivity, PlayerActivity::class.java)) })
+                }
+                vm.update?.let { v ->
+                    AlertDialog(
+                        onDismissRequest = { vm.update = null },
+                        title = { Text("Naya version ${v.name}") },
+                        text = { Text(v.message.ifBlank { "NX Player ka naya version aa gaya hai." }) },
+                        confirmButton = {
+                            TextButton(onClick = { vm.update = null; open(v.apkUrl) }) { Text("Download") }
+                        },
+                        dismissButton = { TextButton(onClick = { vm.update = null }) { Text("Baad mein") } },
+                    )
+                }
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        vm.onResumeFromPlayer()
+    }
+
+    private fun open(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (e: Exception) {
+            Toast.makeText(this, url, Toast.LENGTH_LONG).show()
+        }
+    }
+}
+
+@Composable
+private fun App(vm: AppViewModel, onPlay: () -> Unit) {
+    when (val s = vm.screen) {
+        Screen.Accounts -> AccountsScreen(vm)
+        Screen.AddAccount -> AddAccountScreen(vm)
+        Screen.Home -> HomeScreen(vm, onPlay)
+        is Screen.Browse -> BrowseScreen(vm, s.kind, onPlay)
+        is Screen.MovieDetail -> MovieDetailScreen(vm, s.stream, onPlay)
+        is Screen.SeriesDetail -> SeriesDetailScreen(vm, s.stream, onPlay)
+        Screen.Settings -> SettingsScreen(vm)
+    }
+}

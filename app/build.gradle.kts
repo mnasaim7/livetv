@@ -10,11 +10,11 @@ val branchName = (project.findProperty("branchName") as String?) ?: "main"
 val ciVersion = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 1
 
 android {
-    namespace = "com.nx.livetv"
+    namespace = "com.nx.player"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.nx.livetv"
+        applicationId = "com.nx.player"
         minSdk = 21
         targetSdk = 35
         versionCode = ciVersion
@@ -56,6 +56,18 @@ android {
         compose = true
         buildConfig = true
     }
+    // Har processor ke liye alag chhoti APK + ek universal
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("armeabi-v7a", "arm64-v8a")
+            isUniversalApk = true
+        }
+    }
+    packaging {
+        jniLibs { useLegacyPackaging = true }
+    }
     lint {
         checkReleaseBuilds = false
         abortOnError = false
@@ -72,12 +84,8 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material:material-icons-core")
     implementation("io.coil-kt:coil-compose:2.7.0")
 
-    val media3 = "1.5.1"
-    implementation("androidx.media3:media3-exoplayer:$media3")
-    implementation("androidx.media3:media3-exoplayer-hls:$media3")
-    implementation("androidx.media3:media3-exoplayer-dash:$media3")
-    implementation("androidx.media3:media3-ui:$media3")
+    // VLC player (har format chalata hai, slow internet par behtar)
+    implementation("org.videolan.android:libvlc-all:3.6.5")
 }
