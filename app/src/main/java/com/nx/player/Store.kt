@@ -83,8 +83,18 @@ class Store(context: Context) {
 
     // ---------- Settings ----------
     var bufferMs: Int
+        get() = prefs.getInt("buffer2", 0) // 0 = Auto
+        set(v) { prefs.edit().putInt("buffer2", v).apply() }
+
+    @Suppress("unused")
+    private var oldBuffer: Int
         get() = prefs.getInt("buffer", 3000)
         set(v) { prefs.edit().putInt("buffer", v).apply() }
+
+    /** Adaptive (HLS) streams par quality 480p tak rakho - kam data, kam buffering */
+    var dataSaver: Boolean
+        get() = prefs.getBoolean("datasaver", true)
+        set(v) { prefs.edit().putBoolean("datasaver", v).apply() }
 
     var hardwareDecoding: Boolean
         get() = prefs.getBoolean("hw", true)

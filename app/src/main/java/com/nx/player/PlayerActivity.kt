@@ -42,6 +42,19 @@ class PlayerActivity : ComponentActivity() {
 
     val ui = PlayerUi()
 
+    // ---- Kam internet ke liye auto buffer ----
+    private var autoLive = 5_000
+    private var autoVod = 8_000
+    private var started = false
+    private var stalling = false
+    private val stalls = ArrayList<Long>()
+
+    private fun cacheFor(kind: Kind): Int {
+        val fixed = store.bufferMs
+        if (fixed > 0) return fixed
+        return if (kind == Kind.LIVE) autoLive else autoVod
+    }
+
     private val current get() = Playback.items.getOrNull(Playback.index)
     private val isLive get() = current?.kind == Kind.LIVE
 
@@ -57,17 +70,20 @@ class PlayerActivity : ComponentActivity() {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
 
-        val buf = store.bufferMs
-        libVlc = LibVLC(
-            this,
-            arrayListOf(
-                "--network-caching=$buf",
-                "--live-caching=$buf",
-                "--http-reconnect",
-                "--audio-time-stretch",
-                "--no-sub-autodetect-file",
-            ),
+        val opts = arrayListOf(
+            "--network-caching=${cacheFor(Playback.items.getOrNull(Playback.index)?.kind ?: Kind.LIVE)}",
+            "--http-reconnect",
+            "--audio-time-stretch",
+            "--no-sub-autodetect-file",
+            // Slow internet / kamzor device par atakne ki bajaye frames chhod do
+            "--drop-late-frames",
+            "--skip-frames",
+            "--avcodec-skiploopfilter=1",
+            // Adaptive streams: bandwidth ke hisaab se quality
+            "--adaptive-logic=rate",
         )
+        if (store.dataSaver) opts.add("--adaptive-maxheight=480")
+        libVlc = LibVLC(this, opts)
         mp = MediaPlayer(libVlc).also { it.setEventListener { e -> onVlcEvent(e) } }
 
         videoLayout = VLCVideoLayout(this)
@@ -152,7 +168,10 @@ class PlayerActivity : ComponentActivity() {
 
         val media = Media(vlc, Uri.parse(item.url))
         media.setHWDecoderEnabled(store.hardwareDecoding, false)
-        media.addOption(":network-caching=${store.bufferMs}")
+        media.addOption(":network-caching=${cacheFor(item.kind)}")
+        media.addOption(":http-reconnect")
+        started = false
+        stalling = false
         item.resumeKey?.let { key ->
             val pos = store.resumePosition(key)
             if (pos > 10_000) media.addOption(":start-time=${pos / 1000}")
@@ -187,8 +206,11 @@ class PlayerActivity : ComponentActivity() {
             MediaPlayer.Event.Buffering -> {
                 ui.bufferPercent = e.buffering
                 ui.buffering = e.buffering < 100f
+                if (e.buffering >= 100f) stalling = false
+                else if (started && !stalling) onStall()
             }
             MediaPlayer.Event.Playing -> {
+                started = true
                 ui.playing = true
                 ui.buffering = false
                 retries = 0
@@ -202,6 +224,26 @@ class PlayerActivity : ComponentActivity() {
             MediaPlayer.Event.EndReached -> onEnded()
             MediaPlayer.Event.EncounteredError -> onError()
         }
+    }
+
+    /** Baar baar atke to buffer khud barha do (Auto mode). */
+    private fun onStall() {
+        stalling = true
+        if (store.bufferMs > 0) return
+        val now = System.currentTimeMillis()
+        stalls.add(now)
+        stalls.removeAll { now - it > 90_000 }
+        if (stalls.size < 3) return
+        val live = isLive
+        val cur = if (live) autoLive else autoVod
+        if (cur >= 30_000) return
+        if (live) autoLive = (cur * 2).coerceAtMost(30_000) else autoVod = (cur * 2).coerceAtMost(30_000)
+        stalls.clear()
+        Toast.makeText(this, "Slow connection, increasing buffer to ${(cacheFor(if (live) Kind.LIVE else Kind.MOVIE)) / 1000}s", Toast.LENGTH_SHORT).show()
+        val idx = Playback.index
+        val p = mp
+        if (!live && p != null && p.length > 0) current?.resumeKey?.let { store.saveResume(it, p.time, p.length) }
+        handler.postDelayed({ if (Playback.index == idx) playIndex(idx) }, 300)
     }
 
     private fun onEnded() {

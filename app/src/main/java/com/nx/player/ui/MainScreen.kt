@@ -44,7 +44,14 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -110,33 +117,83 @@ private val navItems = listOf(
     Triple(Tab.SERIES, NxIcons.Clapper, "Series"),
 )
 
-/** Neeche tairta hua glass menu. */
+/** Footer ka shape: upar gol kone aur beech mein gol khancha (notch). */
+private class NotchShape(private val notchRadius: Dp, private val corner: Dp) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val r = with(density) { notchRadius.toPx() }
+        val c = with(density) { corner.toPx() }
+        val w = size.width
+        val h = size.height
+        val cx = w / 2f
+        val p = Path().apply {
+            moveTo(0f, c)
+            quadraticBezierTo(0f, 0f, c, 0f)
+            lineTo(cx - r * 1.7f, 0f)
+            cubicTo(cx - r * 0.95f, 0f, cx - r * 1.1f, r * 1.02f, cx, r * 1.02f)
+            cubicTo(cx + r * 1.1f, r * 1.02f, cx + r * 0.95f, 0f, cx + r * 1.7f, 0f)
+            lineTo(w - c, 0f)
+            quadraticBezierTo(w, 0f, w, c)
+            lineTo(w, h)
+            lineTo(0f, h)
+            close()
+        }
+        return Outline.Generic(p)
+    }
+}
+
+/** Neeche ka menu: 4 tabs + beech mein utha hua gol Live TV button. */
 @Composable
 private fun BottomNav(vm: AppViewModel, modifier: Modifier) {
-    val shape = RoundedCornerShape(33.dp)
-    Row(
-        modifier.padding(horizontal = 14.dp, vertical = 14.dp).fillMaxWidth().height(66.dp)
-            .clip(shape).background(Sheet.copy(alpha = 0.96f)).border(1.dp, GlassBorder, shape)
-            .padding(horizontal = 8.dp),
-        horizontalArrangement = Arrangement.SpaceAround,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        navItems.forEach { (t, icon, label) ->
-            val sel = vm.tab == t
+    val notch = NotchShape(40.dp, 26.dp)
+    Box(modifier.fillMaxWidth().height(104.dp)) {
+        Row(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(74.dp)
+                .clip(notch).background(Sheet).border(1.dp, GlassBorder, notch),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            NavItem(vm, Tab.HOME, NxIcons.Home, "Home", Modifier.weight(1f))
+            NavItem(vm, Tab.MOVIES, NxIcons.Reel, "Movies", Modifier.weight(1f))
+            Spacer(Modifier.width(92.dp))
+            NavItem(vm, Tab.SERIES, NxIcons.Clapper, "Series", Modifier.weight(1f))
             FocusCard(
-                onClick = { vm.tab = t }, shape = RoundedCornerShape(24.dp),
-                color = Color.Transparent, outlined = false, zoom = false,
-                modifier = Modifier.height(48.dp),
+                onClick = { vm.go(Screen.Accounts) }, color = Color.Transparent, outlined = false, zoom = false,
+                shape = RoundedCornerShape(16.dp), modifier = Modifier.weight(1f).height(60.dp),
             ) {
-                if (sel) Box(Modifier.matchParentSize().background(AccentBrush))
-                Row(
-                    Modifier.align(Alignment.Center).padding(horizontal = if (sel) 16.dp else 13.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(icon, label, tint = if (sel) Color.White else TextDim, modifier = Modifier.size(22.dp))
-                    if (sel) Text("  $label", fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Avatar(vm.account?.name ?: "N", 26)
+                    Spacer(Modifier.height(4.dp))
+                    Text("Profile", fontSize = 11.sp, color = TextDim)
                 }
             }
+        }
+        // Beech ka utha hua gol button
+        val liveSel = vm.tab == Tab.LIVE
+        FocusCard(
+            onClick = { vm.tab = Tab.LIVE }, shape = CircleShape, color = Color.Transparent, outlined = false,
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = 2.dp).size(74.dp),
+        ) {
+            Box(Modifier.matchParentSize().background(AccentBrush))
+            if (liveSel) Box(Modifier.matchParentSize().border(3.dp, Color.White, CircleShape))
+            Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(NxIcons.LiveTv, "Live TV", tint = Color.White, modifier = Modifier.size(28.dp))
+                Text("Live TV", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            }
+        }
+    }
+}
+
+@Composable
+private fun NavItem(vm: AppViewModel, tab: Tab, icon: ImageVector, label: String, modifier: Modifier) {
+    val sel = vm.tab == tab
+    FocusCard(
+        onClick = { vm.tab = tab }, color = Color.Transparent, outlined = false, zoom = false,
+        shape = RoundedCornerShape(16.dp), modifier = modifier.height(60.dp),
+    ) {
+        Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(icon, label, tint = if (sel) Color.White else TextDim, modifier = Modifier.size(24.dp))
+            Spacer(Modifier.height(4.dp))
+            Text(label, fontSize = 11.sp, color = if (sel) Color.White else TextDim, fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal)
+            Box(Modifier.padding(top = 3.dp).size(width = 16.dp, height = 3.dp).clip(CircleShape).background(if (sel) AccentBrush else androidx.compose.ui.graphics.SolidColor(Color.Transparent)))
         }
     }
 }
@@ -157,7 +214,7 @@ private fun Header(vm: AppViewModel, title: String, subtitle: String?, onSearch:
     }
 }
 
-private val navBarSpace = 100.dp
+private val navBarSpace = 112.dp
 
 // ======================= Home =======================
 
@@ -178,14 +235,15 @@ private fun HomeTab(vm: AppViewModel, onPlay: () -> Unit) {
         out.filter { it.icon.isNotBlank() }.take(6)
     }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = navBarSpace)) {
-        item {
-            Header(vm, "NX Player", vm.account?.let { "Welcome back, ${it.name}" }, onSearch = { vm.go(Screen.Category(Kind.MOVIE, CAT_ALL, search = true)) })
-        }
+    // Header aur slideshow apni jagah ruke rehte hain; sirf neeche ka hissa scroll hota hai
+    Column(Modifier.fillMaxSize()) {
+        Header(vm, "NX Player", vm.account?.let { "Welcome back, ${it.name}" }, onSearch = { vm.go(Screen.Category(Kind.MOVIE, CAT_ALL, search = true)) })
         vm.loginError?.let { e ->
-            item { Text("Offline: $e. Showing saved content.", color = ErrorText, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
+            Text("Offline: $e. Showing saved content.", color = ErrorText, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp))
         }
-        if (featured.isNotEmpty()) item { Hero(vm, featured, onPlay) }
+        if (featured.isNotEmpty()) Hero(vm, featured, onPlay)
+    LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(top = 4.dp, bottom = navBarSpace)) {
 
         if (movies == null && series == null) {
             item {
@@ -219,6 +277,7 @@ private fun HomeTab(vm: AppViewModel, onPlay: () -> Unit) {
                 } else vm.open(s, onPlay)
             }
         }
+    }
     }
 }
 
@@ -292,19 +351,9 @@ private fun LiveNowRow(vm: AppViewModel, items: List<Pair<Stream, String>>, onPl
     Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             SectionTitle("Live Now", Modifier.weight(1f))
-            FocusCard(onClick = { vm.shuffleLiveNow() }, shape = RoundedCornerShape(50), zoom = false) {
-                Row(Modifier.padding(horizontal = 12.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(NxIcons.Refresh, null, tint = Color.White, modifier = Modifier.size(14.dp))
-                    Text(" Shuffle", fontSize = 12.sp)
-                }
-            }
+            PillButton("Shuffle", leading = NxIcons.Refresh) { vm.shuffleLiveNow() }
             Spacer(Modifier.width(8.dp))
-            FocusCard(onClick = { vm.tab = Tab.LIVE }, shape = RoundedCornerShape(50), zoom = false) {
-                Row(Modifier.padding(start = 12.dp, end = 6.dp, top = 5.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("See all", fontSize = 12.sp)
-                    Icon(NxIcons.Chevron, null, tint = Color.White, modifier = Modifier.size(18.dp))
-                }
-            }
+            PillButton("See all", trailing = NxIcons.Chevron) { vm.tab = Tab.LIVE }
         }
         Spacer(Modifier.height(12.dp))
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -397,14 +446,7 @@ fun SectionRow(title: String, count: Int?, onMore: (() -> Unit)?, items: List<St
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             SectionTitle(title, Modifier.weight(1f))
             if (count != null) Text(fmt(count), color = TextDim, fontSize = 13.sp, modifier = Modifier.padding(end = 8.dp))
-            if (onMore != null) {
-                FocusCard(onClick = onMore, shape = RoundedCornerShape(50), zoom = false) {
-                    Row(Modifier.padding(start = 12.dp, end = 6.dp, top = 5.dp, bottom = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("See all", fontSize = 12.sp, color = Color.White)
-                        Icon(NxIcons.Chevron, null, tint = Color.White, modifier = Modifier.size(18.dp))
-                    }
-                }
-            }
+            if (onMore != null) PillButton("See all", trailing = NxIcons.Chevron, onClick = onMore)
         }
         Spacer(Modifier.height(10.dp))
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {

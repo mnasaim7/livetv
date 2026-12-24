@@ -75,7 +75,7 @@ fun FocusCard(
         color = if (selected) Accent.copy(alpha = 0.20f) else if (focused && color == Color.Transparent) GlassStrong else color,
         contentColor = Color.White,
         interactionSource = interaction,
-        modifier = modifier.scale(if (focused && zoom) 1.05f else 1f).then(borderMod),
+        modifier = modifier.scale(if (focused && zoom) 1.05f else 1f).clip(shape).then(borderMod),
     ) {
         Box(content = content)
     }
@@ -163,9 +163,24 @@ fun RedButton(text: String, modifier: Modifier = Modifier, icon: ImageVector? = 
     }
 }
 
+/** Poora gol (pill) chhota button, jaise "See all" / "Shuffle". */
+@Composable
+fun PillButton(text: String, leading: ImageVector? = null, trailing: ImageVector? = null, onClick: () -> Unit) {
+    FocusCard(onClick = onClick, shape = CircleShape, zoom = false, modifier = Modifier.height(34.dp)) {
+        Row(
+            Modifier.align(Alignment.Center).padding(start = if (leading != null) 10.dp else 14.dp, end = if (trailing != null) 8.dp else 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (leading != null) { Icon(leading, null, tint = Color.White, modifier = Modifier.size(15.dp)); Spacer(Modifier.width(5.dp)) }
+            Text(text, fontSize = 12.sp, color = Color.White, fontWeight = FontWeight.Medium)
+            if (trailing != null) Icon(trailing, null, tint = Color.White, modifier = Modifier.size(18.dp))
+        }
+    }
+}
+
 @Composable
 fun Chip(text: String, selected: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(50)
+    val shape = CircleShape
     FocusCard(onClick = onClick, shape = shape, color = if (selected) Color.Transparent else Glass, outlined = !selected, zoom = false) {
         if (selected) Box(Modifier.matchParentSize().background(AccentBrush))
         Text(

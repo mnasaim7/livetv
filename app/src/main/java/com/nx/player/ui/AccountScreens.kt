@@ -2,6 +2,7 @@ package com.nx.player.ui
 
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -205,6 +206,7 @@ fun SettingsScreen(vm: AppViewModel) {
     val store = vm.store
     var buffer by rememberSaveable { mutableStateOf(store.bufferMs) }
     var hw by rememberSaveable { mutableStateOf(store.hardwareDecoding) }
+    var dataSaver by rememberSaveable { mutableStateOf(store.dataSaver) }
     var hls by rememberSaveable { mutableStateOf(store.liveHls) }
     var autoNext by rememberSaveable { mutableStateOf(store.autoPlayNext) }
     var ext by rememberSaveable { mutableStateOf(store.externalPlayer) }
@@ -243,10 +245,14 @@ fun SettingsScreen(vm: AppViewModel) {
 
             // ---- Playback ----
             SettingsGroup("Playback", NxIcons.Play) {
-                OptionRow("Buffer size", "Use a larger buffer on slow internet") {
-                    listOf(1000 to "1s", 3000 to "3s", 5000 to "5s", 10000 to "10s").forEach { (v, l) ->
+                OptionRow("Buffer size", "Auto grows the buffer by itself when your internet is slow") {
+                    listOf(0 to "Auto", 3000 to "3s", 5000 to "5s", 10000 to "10s", 20000 to "20s").forEach { (v, l) ->
                         Chip(l, buffer == v) { buffer = v; store.bufferMs = v }
                     }
+                }
+                Divider()
+                SwitchRow("Data saver", "Plays adaptive streams at up to 480p to save data and avoid buffering", dataSaver) {
+                    dataSaver = it; store.dataSaver = it
                 }
                 Divider()
                 OptionRow("Video decoder", "Switch to Software if a channel shows a black screen") {
@@ -326,7 +332,7 @@ private fun OptionRow(title: String, subtitle: String, chips: @Composable () -> 
         Text(title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
         Text(subtitle, color = TextDim, fontSize = 12.sp)
         Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { chips() }
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { chips() }
     }
 }
 
