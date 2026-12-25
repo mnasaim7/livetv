@@ -69,6 +69,29 @@ urllib.request.urlopen('http://127.0.0.1:8099/api.php?action=expire'); go('custo
 if not [p for p in get('/posts') if p[0] == 'login'][2:]: bad.append('did not sign in again after the session ended')
 sh('input keyevent 4'); time.sleep(.8); sh('input keyevent 4'); go('signal|' + C, wait=3); sh('input tap 700 1300'); time.sleep(1); shot('t_signal_touch')
 go('customers', wait=2); fill(0, 'afzaal'); time.sleep(1.5); shot('t_search')
+# data usage graph
+go('customer|' + C, wait=5)
+def seek(t, n=6):
+    for _ in range(n):
+        p = find(t)
+        if p and p[1] < 1700: return p
+        sh('input swipe 540 1700 540 1050 400'); time.sleep(1)
+    bad.append('not reached: ' + t)
+seek('Data usage graph'); time.sleep(1); shot('u_history'); g = find('Data usage graph')
+if g: sh('input tap 800 %d' % g[1]); time.sleep(1); shot('u_month_picked')
+x = ui(); m = re.search(r'text="(See the days of [^"]+)"', x)
+if m: tap(m[1], 2.5); shot('u_days'); g = find('Data usage graph'); sh('input tap 400 %d' % g[1]); time.sleep(1); m = re.search(r'text="(See the hours of [^"]+)"', ui())
+if m: tap(m[1], 2.5); shot('u_hours')
+else: bad.append('usage does not open')
+for t, n in (('This period', 'u_period'), ('Today', 'u_today'), ('15 min', 'u_live')): tap(t, 1.5); shot(n)
+sh('wm size 640x1136; wm density 320'); time.sleep(4); shot('u_small'); sh('wm size 1080x2340; wm density 420'); time.sleep(3)
+# update from inside the app: first without the permission, then for real
+sh('appops set %s REQUEST_INSTALL_PACKAGES default' % P); go('home', wait=3); shot('v_home'); go('update', wait=3); shot('v_found'); tap('Download update', 5); shot('v_downloading'); time.sleep(16); shot('v_ready'); tap('Install', 3); shot('v_allow')
+sh('appops set %s REQUEST_INSTALL_PACKAGES allow' % P); sh('input keyevent 4'); time.sleep(5); shot('v_confirm'); tap('Update', 14)
+v = re.search(r'versionCode=(\d+)', sh('dumpsys package ' + P)); print('version after update', v and v[1])
+if not v or v[1] != '9001': bad.append('the update was not installed')
+sh('am start -W -n ' + A); time.sleep(7); shot('v_after')
+if not find('Needs attention'): bad.append('not signed in after the update')
 sh('svc wifi disable; svc data disable'); time.sleep(3); sh('am force-stop ' + P); sh('am start -W -n ' + A); time.sleep(7); shot('t_offline')
 if not find('Needs attention'): bad.append('no saved data offline')
 sh('svc wifi enable; svc data enable')

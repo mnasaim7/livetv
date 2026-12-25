@@ -28,6 +28,17 @@ def hist():
     now = NOW(); off = [now - D.timedelta(hours=15), now - D.timedelta(hours=1)]
     h = [[F(now - D.timedelta(hours=k)), (-24.9 if k > 100 else -21.4) + (k % 3) * .1] for k in range(24 * 20, 0, -1) if not 1 < k < 15.2] + [[F(now - D.timedelta(minutes=50)), -30.97], [F(now), -30.9]]
     return h, [[F(now - D.timedelta(hours=200)), F(now - D.timedelta(hours=199, minutes=40))], [F(off[0]), F(off[1])]]
+def ser(t, n, step, size, f='%Y-%m-%d %H:%M:%S'):
+    return [[(t + D.timedelta(minutes=step * i)).strftime(f), round(size * .12 * random.random()), round(size * random.random())] for i in range(n)]
+def usage(f, t):
+    a, b = (D.datetime.strptime(x, '%Y-%m-%d %H:%M') for x in (f, t)); d = (b - a).total_seconds() / 3600; now = NOW()
+    if d > 24 * 32:
+        p = []; x = a.replace(day=1)
+        while x <= b: p.append([x.strftime('%Y-%m-01 00:00:00'), 6e9 * random.random(), 70e9 * (.4 + random.random())]); x = (x + D.timedelta(days=32)).replace(day=1)
+    elif d > 25: p = [r for r in ser(a, round(d / 24), 1440, 3e9) if r[0] <= F(now)]
+    elif d > 2: p = ser(a, 24, 60, 4e8)
+    else: p = ser(a, 12, 5, 4e7)
+    return dict(points=p, up=sum(r[1] for r in p), down=sum(r[2] for r in p))
 def answer(a, q, b):
     now = NOW(); ppp = (q.get('ppp') or [''])[0] or b.get('ppp', '')
     user = dict(username='mnasaim', name='Administrator', role='superadmin', locations=['all'], perms={k: True for k in PERMS})
@@ -36,7 +47,8 @@ def answer(a, q, b):
     if a == 'router': return dict(state='on', age=24, seen_at=F(now), since=F(now), fast=True, name='main', uptime='3w2d04:05:06', cpu='7', version='7', connected=183, events=[dict(down_at=F(now - D.timedelta(hours=14, minutes=14)), up_at=F(now - D.timedelta(hours=14)))])
     if a == 'onus': return dict(onus=onus, at=F(now - D.timedelta(minutes=2)), stale=False)
     if a == 'onu': h, o = hist(); return dict(onu=dict(next((x for x in onus if x['ppp'] == ppp), onus[0]), rx=-30.9), hist=h, off=o, at=F(now), stale=False)
-    if a == 'netinfo': r = next(x for x in rows if x['ppp'] == ppp); return dict(live=True, found=True, info=dict(online=r['online'], zstate=r['zstate'], blocked=False, uptime='24m 18s', plan='8 Mbps', plan_id='p1', ip='10.5.5.52', mac=r['mac'], disconnected_at='2026-12-24T18:42:28.000Z', q=dict(day_total=1.2e9, month_total=61.4e9)), usage={})
+    if a == 'netinfo': r = next(x for x in rows if x['ppp'] == ppp); return dict(live=True, found=True, info=dict(online=r['online'], zstate=r['zstate'], blocked=False, uptime='24m 18s', plan='8 Mbps', plan_id='p1', ip='10.5.5.52', mac=r['mac'], disconnected_at='2026-12-24T18:42:28.000Z', q=dict(day_total=1.2e9, month_total=61.4e9)), usage=dict(period=ser(now - D.timedelta(days=22), 23, 1440, 2.6e9, '%Y-%m-%d 00:00:00'), today=ser(now.replace(hour=0, minute=0), max(70, now.hour * 12), 5, 9e6), live=ser(now - D.timedelta(minutes=15), 15, 1, 2e6)))
+    if a == 'usage_range': return usage((q['from'])[0], (q['to'])[0])
     if a == 'ledger': return ledger(ppp)
     if a == 'plans': return dict(plans=[dict(id='p1', name='3 Mbps', price=1000), dict(id='p2', name='5 Mbps', price=1500), dict(id='p3', name='8 Mbps', price=2000)])
     if a == 'staff_cash': return dict(staff=[dict(username='ali', name='Ali', month=96000, collected=400000, handed=386000, in_hand=14000, last_handover=F(now)), dict(username='sajid', name='Sajid', month=41000, collected=41000, handed=41000, in_hand=0, last_handover=F(now))], history=[dict(id=1, username='ali', amount=20000, note='office', received_by='mnasaim', created_at=F(now))], can_receive=True)
@@ -55,6 +67,12 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         u = urlparse(self.path); q = parse_qs(u.query)
         if u.path == '/portal': return self.out(200, b'<meta name=viewport content="width=device-width"><body style="font-family:sans-serif;margin:40px"><h2>Portal test page</h2><input placeholder="Username"><p><button>Log in</button>', 'text/html')
+        if u.path == '/update/version.json':
+            import hashlib; b = open('out/qa-next.apk', 'rb').read(); return self.out(200, dict(code=9001, name='1.0.9001', size=len(b), sha256=hashlib.sha256(b).hexdigest(), notes=['Data usage graph for every customer', 'Update the app from inside the app']))
+        if u.path == '/update/Airlinks.apk':
+            import time; b = open('out/qa-next.apk', 'rb').read(); self.send_response(200); self.send_header('Content-Length', str(len(b))); self.end_headers()
+            for i in range(0, len(b), 60000): self.wfile.write(b[i:i + 60000]); time.sleep(.35)
+            return
         if u.path == '/posts': return self.out(200, POSTS)
         self.api(q, {})
     def do_POST(self):

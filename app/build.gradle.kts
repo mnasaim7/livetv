@@ -19,6 +19,7 @@ android {
         versionName = "1.0.$build"
         buildConfigField("String", "BASE", "\"https://airlinksnetwork.com/billing/\"")
         buildConfigField("String", "PORTAL", "\"https://airlinknetwork.zima.cloud/\"")
+        buildConfigField("String", "UPDATES", "\"https://github.com/mnasaim7/livetv/releases/download/airlinks/\"")
         buildConfigField("boolean", "QA", "false")
         androidResources.localeFilters += "en"
     }
@@ -50,6 +51,7 @@ android {
             signingConfig = signingConfigs.getByName("debug")
             buildConfigField("String", "BASE", "\"http://10.0.2.2:8099/\"")
             buildConfigField("String", "PORTAL", "\"http://10.0.2.2:8099/portal\"")
+            buildConfigField("String", "UPDATES", "\"http://10.0.2.2:8099/update/\"")
             buildConfigField("boolean", "QA", "true")
         }
     }

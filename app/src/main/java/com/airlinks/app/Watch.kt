@@ -39,6 +39,7 @@ class Watch(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
                 Store.saveData("rx", new.toString())
                 if (Store.notify("signal")) fell.take(3).forEach { say(it.mac.hashCode(), "network", "Signal dropped to ${db(it.rx!!)} dBm", "${it.ppp}, PON ${it.pon} / ${it.no}. Check the fibre and connectors.", "c:" + it.ppp) }
             }
+            runCatching { Updater.fetch() }.getOrNull()?.let { if (Store.mark("version") != "${it.code}") { Store.setMark("version", "${it.code}"); say(4, "billing", "New app version ${it.name}", "Open Airlinks to download and install it.", "update") } }
             val today = todayPk().toString()
             val expire = Store.notify("expiry") && Store.mark("expiry") != today && nowPk().hour >= 9
             val pays = Store.notify("pay") && me?.can("collections") == true

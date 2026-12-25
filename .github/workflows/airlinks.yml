@@ -29,6 +29,7 @@ jobs:
           set -o pipefail
           gradle assembleRelease assembleQa --no-daemon -PversionCode=${{ github.run_number }} 2>&1 | tee build.log || { grep -E "^e: |error:|FAILURE|wrong" build.log | head -60 > errors.txt; cat errors.txt; exit 1; }
           mkdir -p out; cp app/build/outputs/apk/release/*.apk out/; cp app/build/outputs/apk/qa/*.apk out/qa.apk
+          gradle assembleQa --no-daemon -q -PversionCode=9001; cp app/build/outputs/apk/qa/*.apk out/qa-next.apk     # to test the update from inside the app
           cp "$(ls -d $ANDROID_HOME/build-tools/3* | sort -V | tail -1)/lib/apksigner.jar" out/
           ls -la out
       - uses: actions/upload-artifact@v4
@@ -75,6 +76,7 @@ jobs:
       SIGN_KEY: ${{ secrets.AIRLINKS_SIGN_KEY }}
       GH_TOKEN: ${{ github.token }}
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         if: env.SIGN_KEY != ''
         with: { name: apk, path: out }
@@ -85,3 +87,9 @@ jobs:
           R="${{ github.repository }}"; N="Airlinks app 1.0.${{ github.run_number }}"
           gh release view airlinks -R $R >/dev/null 2>&1 && gh release edit airlinks -R $R -t "$N" --latest=false || gh release create airlinks -R $R --target airlinks-app -t "$N" -n "Android app for Airlinks Network staff." --latest=false
           gh release upload airlinks Airlinks.apk -R $R --clobber
+          python3 - <<'P'
+          import hashlib, json
+          b = open('Airlinks.apk', 'rb').read(); n = ${{ github.run_number }}
+          json.dump(dict(code=n, name=f'1.0.{n}', size=len(b), sha256=hashlib.sha256(b).hexdigest(), notes=[l.strip() for l in open('CHANGES.txt') if l.strip()]), open('version.json', 'w'))
+          P
+          gh release upload airlinks version.json -R $R --clobber

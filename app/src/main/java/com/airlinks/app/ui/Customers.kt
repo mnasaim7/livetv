@@ -151,6 +151,7 @@ fun reminder(c: Customer) = buildString {
                 add("ONU" to (o?.let { "PON ${it.pon} / ${it.no}" + (it.dist?.let { m -> ", ${nf(m)} m" } ?: "") } ?: if (d.busy) "…" else "Not linked")); add("Customer since" to dLong(c.created))
                 if (i != null) { if (i.optBoolean("online") && i.str("uptime").isNotEmpty()) add("Connected for" to i.str("uptime")); add("Last disconnected" to at(i.str("disconnected_at"))) }
             }) }
+            UsageCard(vm, c, d.net, d.busy)
             if (!c.off && c.hasSms) Card { var sms by remember(c) { mutableStateOf(c.billSms) }
                 Toggle("Monthly bill SMS", if (sms) "Sent 5 days before the due date and on expiry" else "Off: no reminder and no expiry message", sms, me.can("edit_customer")) { n -> sms = n; vm.act("bill_sms", JSONObject().put("ppp", c.ppp).put("on", n), fail = { sms = !n; vm.say(it, true) }) } }
 

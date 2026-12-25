@@ -1,0 +1,2 @@
+Data usage graph for every customer: months, days, hours and 5-minute steps
+Update the app from inside the app

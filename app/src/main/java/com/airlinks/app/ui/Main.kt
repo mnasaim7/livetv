@@ -41,7 +41,7 @@ val TABS = listOf(Triple("home", "home", "Home"), Triple("customers", "users", "
 @Composable fun Root(vm: Vm, unlock: () -> Unit) {
     Box(Modifier.fillMaxSize().background(pal.bg)) {
         when {
-            vm.me == null -> { if (vm.stack.lastOrNull()?.id == "portal") Web(vm, vm.stack.last()) else Login(vm) }
+            vm.me == null -> { when (vm.stack.lastOrNull()?.id) { "portal" -> Web(vm, vm.stack.last()); "update" -> { BackHandler { vm.back() }; UpdateScreen(vm) }; else -> Login(vm) } }
             vm.locked -> Lock(vm, unlock)
             else -> Shell(vm)
         }
@@ -92,6 +92,7 @@ val TABS = listOf(Triple("home", "home", "Home"), Triple("customers", "users", "
     "staff" -> Staff(vm)
     "staffedit" -> StaffEdit(vm, s.arg)
     "settings" -> Settings(vm)
+    "update" -> UpdateScreen(vm)
     "portal", "device" -> Web(vm, s)
     else -> Home(vm)
 }
@@ -130,6 +131,7 @@ val TABS = listOf(Triple("home", "home", "Home"), Triple("customers", "users", "
     val go = { if (!busy) { if (u.isBlank() || p.isEmpty()) err = "Enter your username and password." else { busy = true; err = ""; vm.login(u.trim(), p) { e -> busy = false; err = e ?: "" } } } }
     val cf = LocalConfiguration.current; val side = cf.screenWidthDp >= 700 && cf.screenHeightDp < cf.screenWidthDp
     val form: @Composable ColumnScope.() -> Unit = {
+        UpdateNote(vm)
         T("Sign in", size = 25, w = 800)
         Field("Username", u, kb = KeyboardType.Ascii) { u = it }
         Field("Password", p, kb = KeyboardType.Password, last = true, vt = if (show) VisualTransformation.None else PasswordVisualTransformation(), onDone = go,
@@ -166,7 +168,7 @@ val TABS = listOf(Triple("home", "home", "Home"), Triple("customers", "users", "
     Column {
         Bar("Airlinks Network", fullToday()) { IcoBtn("bell", "Notifications", dot = newest.isNotEmpty() && newest > vm.seen) { vm.open("alerts") } }
         Page(pull = { vm.refresh() }, busy = vm.loading && d != null, wide = 760.dp) {
-            StaleNote(vm)
+            UpdateNote(vm); StaleNote(vm)
             if (d == null) { if (vm.error.isEmpty()) Loading("Loading your customers") else Btn("Try again", icon = "renew") { vm.refresh() }; return@Page }
             Hero(d, r)
             if (me.can("see_amounts") && me.can("collections")) Card(pad = PaddingValues(18.dp, 14.dp), onClick = { vm.open("collections") }) {

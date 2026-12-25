@@ -37,6 +37,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
     var stale by mutableStateOf(false); private set          // showing saved data without internet
     var plans by mutableStateOf<List<Plan>>(emptyList()); private set
     val details = mutableStateMapOf<String, Detail>()
+    val usage = mutableStateMapOf<String, JSONObject>()
 
     var tab by mutableStateOf("home")
     val stack = mutableStateListOf<Scr>()
@@ -49,6 +50,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
     private var tj: Job? = null
 
     init {
+        Updater.clean(app); Updater.check(true)
         if (Store.user.isNotEmpty()) {
             Store.readData("me")?.let { runCatching { readMe(JSONObject(it)) } }
             Store.readData("dash")?.let { runCatching { dash = Dash(JSONObject(it)) } }
@@ -85,7 +87,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
     fun signOut() {
         viewModelScope.launch { runCatching { Api.call("logout") } ; Store.signOut() }
         Store.pass = ""; Watch.stop(getApplication())
-        me = null; dash = null; onus = emptyList(); router = null; details.clear(); stack.clear(); tab = "home"; error = ""; locked = false; plans = emptyList()
+        me = null; dash = null; onus = emptyList(); router = null; details.clear(); usage.clear(); stack.clear(); tab = "home"; error = ""; locked = false; plans = emptyList()
         filter = "all"; query = ""; place = ""
     }
 
@@ -106,6 +108,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
     fun detail(ppp: String): Detail = details.getOrPut(ppp.lowercase()) { Detail() }
     fun loadDetail(ppp: String) = viewModelScope.launch {
         val d = detail(ppp); if (d.busy) return@launch
+        usage.keys.filter { it.startsWith("$ppp|") }.forEach { usage.remove(it) }
         d.busy = true; d.error = ""
         val a = launch { try { d.ledger = Api.call("ledger", mapOf("ppp" to ppp, "price" to "${customer(ppp)?.price ?: 0.0}")) } catch (e: ApiError) { d.error = e.message ?: "" } }
         val b = launch { runCatching { d.net = Api.call("netinfo", mapOf("ppp" to ppp)) } }
@@ -131,6 +134,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
         when {
             go.startsWith("c:") -> { goTab("customers"); open("customer", go.drop(2)) }
             go == "network" -> goTab("network")
+            go == "update" -> open("update")
             go == "due" -> { filter = "due"; goTab("customers") }
             go.startsWith("s:") -> go.drop(2).split("|").let { goTab("home"); if (it[0] in listOf("home", "customers", "network", "more")) goTab(it[0]) else open(it[0], it.getOrElse(1) { "" }) }
         }
