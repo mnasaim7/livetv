@@ -39,24 +39,32 @@ import androidx.compose.ui.viewinterop.AndroidView
 /** The network portal ("Sign in") and a customer's ONU page, inside the app */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable fun Web(vm: Vm, s: Scr) {
-    val home = if (s.id == "portal") BuildConfig.PORTAL else s.arg; val host = remember(home) { Uri.parse(home).host ?: "" }
+    val dev = s.id == "device"; var home by remember { mutableStateOf(if (dev) "" else BuildConfig.PORTAL) }; val host = remember(home) { Uri.parse(home).host ?: "" }
+    var err by remember { mutableStateOf("") }; var turn by remember { mutableIntStateOf(0) }; var auth by remember { mutableStateOf<HttpAuthHandler?>(null) }; var tries by remember { mutableIntStateOf(0) }
     var web by remember { mutableStateOf<WebView?>(null) }; var pct by remember { mutableIntStateOf(0) }; var fail by remember { mutableStateOf(false) }; var pick by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
     val files = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r -> pick?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(r.resultCode, r.data)); pick = null }
-    BackHandler { if (web?.canGoBack() == true && !fail) web?.goBack() else vm.back() }
+    // a device opens with a link from the server that works for two hours
+    LaunchedEffect(turn) { if (dev && home.isEmpty()) try { home = vm.ask("device_link", JSONObject().put("ip", s.arg)).str("url"); if (home.isEmpty()) err = "The server did not send a link." } catch (e: ApiError) { err = e.message ?: "The server did not answer." } }
+    val again = { fail = false; err = ""; pct = 0; tries = 0; if (dev) { web = null; home = ""; turn++ } else web?.loadUrl(home) }
+    val first = { val l = web?.copyBackForwardList(); l != null && l.currentIndex > 0 && Uri.parse(l.getItemAtIndex(l.currentIndex - 1).url).path.orEmpty().startsWith("/_") }      // never back to the connecting page
+    BackHandler { if (web?.canGoBack() == true && !fail && !first()) web?.goBack() else vm.back() }
     Column(Modifier.fillMaxSize().imePadding()) {
-        Bar(if (s.id == "portal") "Sign in" else s.title, if (s.id == "portal") "" else "ONU page", { vm.back() }) { IcoBtn("renew", "Refresh") { fail = false; if (web?.url.isNullOrEmpty()) web?.loadUrl(home) else web?.reload() } }
+        Bar(if (s.id == "portal") "Sign in" else s.title, if (dev) s.arg else "", { vm.back() }) { IcoBtn("renew", "Refresh") { if (fail || err.isNotEmpty() || web?.url.isNullOrEmpty()) again() else web?.reload() } }
         Box(Modifier.fillMaxWidth().height(3.dp)) { if (pct in 1..99) Box(Modifier.fillMaxHeight().fillMaxWidth(pct / 100f).background(pal.brand)) }
         Box(Modifier.weight(1f).fillMaxWidth().navigationBarsPadding()) {
-            AndroidView({ c -> WebView(c).apply {
+            if (home.isNotEmpty()) key(home) { AndroidView({ c -> WebView(c).apply {
                 layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                 settings.apply { javaScriptEnabled = true; domStorageEnabled = true; useWideViewPort = true; loadWithOverviewMode = true; builtInZoomControls = true; displayZoomControls = false; allowFileAccess = false; allowContentAccess = false; mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW; setSupportMultipleWindows(false) }
                 CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
                 webViewClient = object : WebViewClient() {
                     override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
-                        val h = r.url.host ?: ""; if ((r.url.scheme == "https" || BuildConfig.QA) && (h == host || h.endsWith("." + host.substringAfter('.')))) return false
+                        val h = r.url.host ?: ""
+                        if (dev && !BuildConfig.QA && (r.url.scheme == "http" && h == host || h == s.arg)) { v.loadUrl(r.url.buildUpon().scheme("https").encodedAuthority(host).build().toString()); return true }      // the device names itself by its own address
+                        if ((r.url.scheme == "https" || BuildConfig.QA) && (h == host || h.endsWith("." + host.substringAfter('.')))) return false
                         try { c.startActivity(Intent(Intent.ACTION_VIEW, r.url)) } catch (_: ActivityNotFoundException) { }; return true
                     }
                     override fun onReceivedError(v: WebView, r: WebResourceRequest, e: WebResourceError) { if (r.isForMainFrame) fail = true }
+                    override fun onReceivedHttpAuthRequest(v: WebView, h: HttpAuthHandler, host: String, realm: String) { if (dev) { auth?.cancel(); auth = h } else h.cancel() }
                     override fun onPageFinished(v: WebView, u: String) { pct = 100; CookieManager.getInstance().flush() }
                 }
                 webChromeClient = object : WebChromeClient() {
@@ -65,9 +73,16 @@ import androidx.compose.ui.viewinterop.AndroidView
                 }
                 setDownloadListener { u, _, _, _, _ -> if (u.startsWith("https")) runCatching { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u))) } }
                 loadUrl(home); web = this
-            } }, Modifier.fillMaxSize(), onRelease = { it.stopLoading(); it.destroy() })
-            if (fail) Column(Modifier.fillMaxSize().background(pal.bg).padding(28.dp), Arrangement.spacedBy(14.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { Empty("The page did not open", "Check the internet connection and try again."); Btn("Try again", Modifier.widthIn(max = 320.dp), "renew") { fail = false; web?.loadUrl(home) } }
-            else if (pct < 30) Box(Modifier.fillMaxSize().background(pal.bg), Alignment.Center) { Wifi("Opening") }
+            } }, Modifier.fillMaxSize(), onRelease = { it.stopLoading(); it.destroy() }) }
+            if (fail || err.isNotEmpty()) Column(Modifier.fillMaxSize().background(pal.bg).padding(28.dp), Arrangement.spacedBy(14.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { Empty("The page did not open", err.ifEmpty { "Check the internet connection and try again." }); Btn("Try again", Modifier.widthIn(max = 320.dp), "renew") { again() } }
+            else if (home.isEmpty() || pct < 30) Box(Modifier.fillMaxSize().background(pal.bg), Alignment.Center) { Wifi(if (dev) "Connecting to the device" else "Opening") }
         }
     }
+    auth?.let { h -> var u by remember(h) { mutableStateOf("") }; var p by remember(h) { mutableStateOf("") }; var show by remember(h) { mutableStateOf(false) }; val send = { tries++; h.proceed(u.trim(), p); auth = null }
+        Sheet("Device login", { h.cancel(); auth = null }, "The username and password of this device") {
+            if (tries > 0) Err("The device did not accept that. Try again.")
+            Field("Username", u, kb = KeyboardType.Ascii, lead = "user") { u = it }
+            Field("Password", p, kb = KeyboardType.Password, last = true, lead = "lock", vt = if (show) VisualTransformation.None else PasswordVisualTransformation(), onDone = send, trail = { IconButton({ show = !show }) { Ic(if (show) "eyeoff" else "eye", tint = pal.mut, desc = if (show) "Hide password" else "Show password") } }) { p = it }
+            Btn("Log in", onClick = send)
+        } }
 }

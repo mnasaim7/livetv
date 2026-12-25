@@ -127,7 +127,7 @@ fun reminder(c: Customer) = buildString {
                 Act("phone", "Call", 0, Modifier.weight(1f)) { if (c.phone.isEmpty()) vm.say("No phone number is saved.", true) else dial(x, c.phone) }
                 Act("chat", "WhatsApp", 1, Modifier.weight(1f)) { if (waNumber(c.phone).isEmpty()) vm.say("No phone number is saved.", true) else dlg = "wa" }
                 if (!c.off && me.can("renew")) Act("renew", "Renew", 0, Modifier.weight(1f)) { vm.open("renew", c.ppp) }
-                if (me.can("devices")) Act("onu", "Open ONU", 0, Modifier.weight(1f)) { if (ip.isEmpty()) vm.say(if (d.busy) "Still loading the IP address. Try again in a moment." else "No IP address: the customer is not connected.", true) else dlg = "device" }
+                if (me.can("devices")) Act("onu", "Open ONU", 0, Modifier.weight(1f)) { if (ip.isEmpty()) vm.say(if (d.busy) "Still loading the IP address. Try again in a moment." else "No IP address: the customer is not connected.", true) else vm.go(Scr("device", ip, c.name)) }
             }
             Err(d.error)
             if (c.off) Card(pad = PaddingValues(18.dp, 14.dp)) { Sub("Discontinued ${at(c.discAt)} by ${c.discBy}"); T(rs(c.frozen), size = 26, w = 800); Sub("Frozen balance. ${c.discWhy}") }
@@ -185,7 +185,6 @@ fun reminder(c: Customer) = buildString {
     val body = { JSONObject().put("ppp", c.ppp) }; val close = { dlg = "" }
     when (dlg) {
         "wa" -> Sheet("WhatsApp", close, c.name) { Card { Item("Payment reminder", if (c.owes) "Total due ${rs(c.total)}" else "Nothing is due", "bill", tone = 1, onClick = { whatsapp(x, c.phone, reminder(c)); close() }); Line(); Item("Open chat", "Without a message", "chat", tone = 1, onClick = { whatsapp(x, c.phone, ""); close() }) } }
-        "device" -> { LaunchedEffect(Unit) { close(); try { val j = vm.ask("device_link", JSONObject().put("ip", d.net?.optJSONObject("info")?.str("ip") ?: "")); vm.go(Scr("device", j.str("url"), c.name)) } catch (e: ApiError) { vm.say(e.message ?: "", true) } } }
         "note" -> Form(vm, "Follow-up note", "Save note", close) { f -> var n by remember { mutableStateOf(c.note) }; var dt by remember { mutableStateOf(c.noteDate) }
             Field("Note", n, lines = 2) { n = it }; DateField("Promised date", dt) { dt = it }
             f("followup") { body().put("note", n).put("date", dt).put("clear", n.isBlank() && dt.isEmpty()) } }

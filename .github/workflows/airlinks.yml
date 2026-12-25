@@ -71,6 +71,7 @@ jobs:
 
   release:
     needs: test
+    if: "!contains(github.event.head_commit.message, '[test]')"      # a [test] push never reaches the phones
     runs-on: ubuntu-latest
     env:
       SIGN_KEY: ${{ secrets.AIRLINKS_SIGN_KEY }}

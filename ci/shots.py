@@ -42,12 +42,14 @@ get = lambda p: json.load(urllib.request.urlopen('http://127.0.0.1:8099' + p))
 sh('settings put global hide_error_dialogs 1'); sh('am force-stop com.google.android.apps.nexuslauncher'); time.sleep(20); sh('input keyevent 3')
 print(adb('install', '-r', '-g', sys.argv[1])); sh('settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0'); sh('settings put secure show_ime_with_hard_keyboard 0')
 sh('wm size 1080x2340; wm density 420'); sh('logcat -c'); print(sh('am start -W -n ' + A)); time.sleep(4); shot('01_login')
+for n, size, den, f in [('small_320', '640x1136', 320, 1), ('phone_360', '720x1560', 320, 1), ('land', '2340x1080', 420, 1), ('fold_600', '1200x1920', 320, 1), ('tab_1280', '2560x1600', 320, 1), ('bigtext_360', '1080x2400', 480, 1.5)]: sh('wm size %s; wm density %d; settings put system font_scale %s' % (size, den, f)); time.sleep(5); shot('01_login_' + n)
+sh('settings put system font_scale 1.0; wm size 1080x2340; wm density 420'); time.sleep(4)
 fill(0, 'mnasaim'); fill(1, 'wrong'); shot('02_keyboard'); sh('input keyevent 111'); time.sleep(1); tap('Log in', 3); shot('02_login_wrong')
 fill(1, 'test1234', 12); sh('input keyevent 111'); time.sleep(1); tap('Log in', 6); shot('03_home')
 if not find('Needs attention'): bad.append('home did not open')
 sys.path.insert(0, 'ci'); import mock; DISC = next(r['ppp'] for r in mock.rows if r['acct'] == 'discontinued')
 C = 'noul-sample-usman'; L = 'olakh-muhammad-sample-afzaal-hussain-dongi'
-SCR = [('home', 'home'), ('customers', 'customers'), ('customer', 'customer|' + C), ('collect', 'collect|jora-test-bilal'), ('signal', 'signal|jora-test-bilal'), ('network', 'network'), ('alerts', 'alerts'), ('more', 'more')]
+SCR = [('home', 'home'), ('customers', 'customers'), ('customer', 'customer|' + C), ('collect', 'collect|jora-test-bilal'), ('signal', 'signal|jora-test-bilal'), ('network', 'network'), ('alerts', 'alerts'), ('more', 'more'), ('splash', 'splash')]
 SIZES = [('small_320', '640x1136', 320, ''), ('phone_360', '720x1560', 320, ''), ('phone_411', '1080x2340', 420, ''), ('land', '2340x1080', 420, 'l'), ('fold_600', '1200x1920', 320, ''), ('tab_1280', '2560x1600', 320, ''), ('bigtext_360', '1080x2400', 480, 'f')]
 for i, (n, size, den, k) in enumerate(SIZES):
     sh('wm size %s; wm density %d; settings put system font_scale %s' % (size, den, '1.5' if k == 'f' else '1.0')); time.sleep(3)
@@ -69,6 +71,22 @@ urllib.request.urlopen('http://127.0.0.1:8099/api.php?action=expire'); go('custo
 if not [p for p in get('/posts') if p[0] == 'login'][2:]: bad.append('did not sign in again after the session ended')
 sh('input keyevent 4'); time.sleep(.8); sh('input keyevent 4'); go('signal|' + C, wait=3); sh('input tap 700 1300'); time.sleep(1); shot('t_signal_touch')
 go('customers', wait=2); fill(0, 'afzaal'); time.sleep(1.5); shot('t_search')
+# the ONU and the OLT page
+def page(t, n=12):
+    for _ in range(n):
+        if t in ui(): return True
+        time.sleep(1)
+    bad.append('page not open: ' + t); return False
+go('customer|' + C, wait=5); tap('Open ONU', .3); shot('d_connecting'); page('Test ONU page'); shot('d_onu'); tap('Wireless', 2); page('Test ONU wireless'); sh('input keyevent 4'); time.sleep(1.5); page('Test ONU page'); sh('input keyevent 4'); time.sleep(1.5)
+if not find('Open ONU'): bad.append('back from the ONU page does not return to the customer')
+go('network', wait=3)
+for _ in range(8):
+    p = find('Open OLT')
+    if p and p[1] < 1950: break
+    sh('input swipe 540 1700 540 700 300'); time.sleep(1)
+shot('d_network'); tap('Open OLT', 4); page('Device login'); fill(0, 'admin'); fill(1, 'wrong'); sh('input keyevent 111'); time.sleep(1); tap('Log in', 3); page('The device did not accept that. Try again.'); fill(0, 'admin'); fill(1, 'test'); shot('d_login'); sh('input keyevent 111'); time.sleep(1); tap('Log in', 3); page('Test OLT page'); shot('d_olt'); sh('input keyevent 4'); time.sleep(1.5)
+if not find('Open OLT'): bad.append('back from the OLT page does not return to Network')
+sh('am force-stop ' + P); sh('am start -n ' + A); [(time.sleep(.5), shot('s_start%d' % i)) for i in range(6)]
 # data usage graph
 go('customer|' + C, wait=5)
 def seek(t, n=6):

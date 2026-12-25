@@ -41,6 +41,7 @@ import java.time.Duration
 import java.time.LocalDateTime
 import kotlin.math.abs
 
+const val OLT_IP = "10.20.30.200"
 @Composable fun Network(vm: Vm) {
     val r = vm.router; val d = vm.dash; val dev = vm.me?.can("devices") == true
     Column {
@@ -65,6 +66,7 @@ import kotlin.math.abs
                 val low = vm.onus.filter { it.online && it.level == 2 }.sortedBy { it.rx }
                 if (low.isNotEmpty()) { H2("Very low signal"); Card { low.take(6).forEachIndexed { i, o -> if (i > 0) Line(); OnuRow(vm, o) }; if (low.size > 6) { Line(); Box(Modifier.fillMaxWidth().clickable { vm.open("onus", "low") }.padding(15.dp), Alignment.Center) { T("Show all ${low.size}", w = 700, color = pal.btx) } } } }
                 Btn("All ONUs", icon = "onu", tone = 4) { vm.open("onus") }
+                Btn("Open OLT", icon = "router", tone = 4) { vm.go(Scr("device", OLT_IP, "OLT management")) }
             }
             if (log && r != null) Sheet("Router outages", { log = false }) { Card { if (r.events.isEmpty()) Empty("None recorded yet", "Outages show here with their time and length.") else r.events.forEachIndexed { i, (a, b) -> if (i > 0) Line(); val s = time(a); val e = time(b); if (s != null && e != null) Item(dur(s, e), span(s, e), "router", tone = 3) } } }
         }

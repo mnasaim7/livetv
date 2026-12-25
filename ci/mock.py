@@ -50,6 +50,9 @@ def answer(a, q, b):
     if a == 'netinfo': r = next(x for x in rows if x['ppp'] == ppp); return dict(live=True, found=True, info=dict(online=r['online'], zstate=r['zstate'], blocked=False, uptime='24m 18s', plan='8 Mbps', plan_id='p1', ip='10.5.5.52', mac=r['mac'], disconnected_at='2026-12-24T18:42:28.000Z', q=dict(day_total=1.2e9, month_total=61.4e9)), usage=dict(period=ser(now - D.timedelta(days=22), 23, 1440, 2.6e9, '%Y-%m-%d 00:00:00'), today=ser(now.replace(hour=0, minute=0), max(70, now.hour * 12), 5, 9e6), live=ser(now - D.timedelta(minutes=15), 15, 1, 2e6)))
     if a == 'usage_range': return usage((q['from'])[0], (q['to'])[0])
     if a == 'ledger': return ledger(ppp)
+    if a == 'device_link':
+        import time; time.sleep(1.5)
+        return dict(url='http://10.0.2.2:8099/_open?ip=' + b['ip'], expires=0) if b['ip'].startswith('10.') else dict(url='')
     if a == 'plans': return dict(plans=[dict(id='p1', name='3 Mbps', price=1000), dict(id='p2', name='5 Mbps', price=1500), dict(id='p3', name='8 Mbps', price=2000)])
     if a == 'staff_cash': return dict(staff=[dict(username='ali', name='Ali', month=96000, collected=400000, handed=386000, in_hand=14000, last_handover=F(now)), dict(username='sajid', name='Sajid', month=41000, collected=41000, handed=41000, in_hand=0, last_handover=F(now))], history=[dict(id=1, username='ali', amount=20000, note='office', received_by='mnasaim', created_at=F(now))], can_receive=True)
     if a == 'users': return dict(users=[user, dict(username='ali', name='Ali', role='standard', locations=['Noul Hithar', 'Jora Basti'], perms=dict(pay=True, renew=True)), dict(username='sajid', name='Sajid', role='admin', locations=['all'], perms={k: True for k in PERMS})])
@@ -73,6 +76,12 @@ class H(BaseHTTPRequestHandler):
             import time; b = open('out/qa-next.apk', 'rb').read(); self.send_response(200); self.send_header('Content-Length', str(len(b))); self.end_headers()
             for i in range(0, len(b), 60000): self.wfile.write(b[i:i + 60000]); time.sleep(.35)
             return
+        if u.path == '/_open': return self.out(200, b'<meta name=viewport content="width=device-width"><h2>Connecting</h2><script>setTimeout(function(){location.href="/dev%s"},600)</script>' % (b'/olt' if '10.20.30.200' in u.query else b''), 'text/html')
+        if u.path == '/dev': return self.out(200, b'<meta name=viewport content="width=device-width"><body style="font-family:sans-serif;margin:40px"><h2>Test ONU page</h2><a href="/dev/wifi">Wireless</a>', 'text/html')
+        if u.path == '/dev/wifi': return self.out(200, b'<meta name=viewport content="width=device-width"><h2>Test ONU wireless</h2>', 'text/html')
+        if u.path == '/dev/olt':
+            if self.headers.get('Authorization') == 'Basic YWRtaW46dGVzdA==': return self.out(200, b'<meta name=viewport content="width=device-width"><h2>Test OLT page</h2>', 'text/html')
+            self.send_response(401); self.send_header('WWW-Authenticate', 'Basic realm="OLT"'); self.send_header('Content-Length', '0'); self.end_headers(); return
         if u.path == '/posts': return self.out(200, POSTS)
         self.api(q, {})
     def do_POST(self):

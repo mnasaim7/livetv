@@ -33,10 +33,10 @@ class MainActivity : FragmentActivity() {
         enableEdgeToEdge()
         setContent {
             val dark = when (vm.theme) { "dark" -> true; "light" -> false; else -> isSystemInDarkTheme() }
-            LaunchedEffect(dark, vm.me == null, vm.locked) {
-                val blue = vm.me == null || vm.locked                    // white clock and battery on the blue screens
+            LaunchedEffect(dark, vm.me == null, vm.locked, vm.starting) {
+                val blue = vm.me == null || vm.locked || vm.starting                    // white clock and battery on the blue screens
                 val st = if (dark || blue) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
-                enableEdgeToEdge(st, if (dark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.argb(120, 0, 0, 0)))
+                enableEdgeToEdge(st, if (dark || vm.starting) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.argb(120, 0, 0, 0)))
             }
             LaunchedEffect(vm.me != null) {
                 if (vm.me != null && !Store.askedNotify && Build.VERSION.SDK_INT >= 33 && !BuildConfig.QA) { Store.askedNotify = true; notify.launch(Manifest.permission.POST_NOTIFICATIONS) }

@@ -41,10 +41,12 @@ val TABS = listOf(Triple("home", "home", "Home"), Triple("customers", "users", "
 @Composable fun Root(vm: Vm, unlock: () -> Unit) {
     Box(Modifier.fillMaxSize().background(pal.bg)) {
         when {
+            vm.starting -> { }
             vm.me == null -> { when (vm.stack.lastOrNull()?.id) { "portal" -> Web(vm, vm.stack.last()); "update" -> { BackHandler { vm.back() }; UpdateScreen(vm) }; else -> Login(vm) } }
             vm.locked -> Lock(vm, unlock)
             else -> Shell(vm)
         }
+        AnimatedVisibility(vm.starting, enter = EnterTransition.None, exit = fadeOut(tween(320))) { Opening(if (vm.me == null) "Starting" else "Loading your customers") }
         AnimatedVisibility(vm.toast != null, Modifier.align(Alignment.BottomCenter), enter = fadeIn() + slideInVertically { it / 2 }, exit = fadeOut()) {
             var t by remember { mutableStateOf(vm.toast) }; if (vm.toast != null) t = vm.toast
             t?.let { Box(Modifier.navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 96.dp).widthIn(max = 480.dp).clip(RoundedCornerShape(18.dp)).background(if (it.bad) Color(0xFFB91C34) else Color(0xFF0D1930)).padding(horizontal = 18.dp, vertical = 13.dp)) { T(it.text, w = 700, color = Color.White) } }
@@ -94,6 +96,7 @@ val TABS = listOf(Triple("home", "home", "Home"), Triple("customers", "users", "
     "settings" -> Settings(vm)
     "update" -> UpdateScreen(vm)
     "portal", "device" -> Web(vm, s)
+    "splash" -> Opening("Loading your customers")
     else -> Home(vm)
 }
 
@@ -124,7 +127,6 @@ val TABS = listOf(Triple("home", "home", "Home"), Triple("customers", "users", "
 }
 
 /* ---------- sign in ---------- */
-@Composable private fun Rings(m: Modifier) = Canvas(m) { for (i in 0..2) drawCircle(Color.White.copy(alpha = .08f), (110 + 80 * i).dp.toPx(), Offset(size.width / 2, size.height * .93f), style = Stroke(26.dp.toPx())) }
 @Composable fun Login(vm: Vm) {
     var u by rememberSaveable { mutableStateOf(Store.user) }; var p by remember { mutableStateOf("") }; var show by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }; var err by remember { mutableStateOf("") }
@@ -132,9 +134,9 @@ val TABS = listOf(Triple("home", "home", "Home"), Triple("customers", "users", "
     val cf = LocalConfiguration.current; val side = cf.screenWidthDp >= 700 && cf.screenHeightDp < cf.screenWidthDp
     val form: @Composable ColumnScope.() -> Unit = {
         UpdateNote(vm)
-        T("Sign in", size = 25, w = 800)
-        Field("Username", u, kb = KeyboardType.Ascii) { u = it }
-        Field("Password", p, kb = KeyboardType.Password, last = true, vt = if (show) VisualTransformation.None else PasswordVisualTransformation(), onDone = go,
+        T("Log in to billing", size = 25, w = 800)
+        Field("Username", u, kb = KeyboardType.Ascii, lead = "user") { u = it }
+        Field("Password", p, kb = KeyboardType.Password, last = true, lead = "lock", vt = if (show) VisualTransformation.None else PasswordVisualTransformation(), onDone = go,
             trail = { IconButton({ show = !show }) { Ic(if (show) "eyeoff" else "eye", tint = pal.mut, desc = if (show) "Hide password" else "Show password") } }) { p = it }
         Err(err)
         Btn("Log in", busy = busy, onClick = go)
@@ -142,11 +144,13 @@ val TABS = listOf(Triple("home", "home", "Home"), Triple("customers", "users", "
         Btn("Sign in", icon = "globe", tone = 4) { vm.open("portal") }
     }
     if (side) Row(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(1f).fillMaxHeight().background(pal.hero), Alignment.Center) { Rings(Modifier.fillMaxSize()); Image(painterResource(R.drawable.logo), "Airlink Network", Modifier.fillMaxWidth(.7f).widthIn(max = 380.dp)) }
+        Opening("", Modifier.weight(1f))
         Column(Modifier.weight(1f).fillMaxHeight().imePadding().verticalScroll(rememberScrollState()).statusBarsPadding().navigationBarsPadding().padding(28.dp), Arrangement.spacedBy(14.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { Column(Modifier.widthIn(max = 420.dp), Arrangement.spacedBy(14.dp), content = form) }
     } else Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.fillMaxWidth().height((cf.screenHeightDp * .36f).coerceIn(170f, 380f).dp).clip(RoundedCornerShape(bottomStart = 42.dp, bottomEnd = 42.dp)).background(pal.hero).statusBarsPadding(), Alignment.Center) { Rings(Modifier.matchParentSize()); Image(painterResource(R.drawable.logo), "Airlink Network", Modifier.fillMaxWidth(.72f).widthIn(max = 330.dp)) }
-        Column(Modifier.widthIn(max = 460.dp).padding(horizontal = 24.dp, vertical = 24.dp).navigationBarsPadding(), Arrangement.spacedBy(14.dp), content = form)
+        LoginTop((cf.screenHeightDp * .41f).coerceIn(180f, 400f))
+        Column(Modifier.fillMaxWidth().offset(y = (-30).dp).clip(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)).background(pal.bg), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.widthIn(max = 460.dp).padding(start = 24.dp, end = 24.dp, top = 26.dp).navigationBarsPadding(), Arrangement.spacedBy(14.dp), content = form)
+        }
     }
 }
 @Composable private fun Lock(vm: Vm, unlock: () -> Unit) {

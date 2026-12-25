@@ -60,6 +60,9 @@ class Vm(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { while (true) { delay(60_000); if (me != null && visible && !loading) { runCatching { router = Router(Api.call("router")) }; if (++tick % 3 == 0) refresh(false) } } }
     }
     var visible = false; private var tick = 0
+    /** The opening screen stays a moment, and up to 2.5 seconds while fresh numbers come in */
+    var starting by mutableStateOf(true); private set
+    init { viewModelScope.launch { delay(1200); var n = 0; while (me != null && !locked && loading && n++ < 13) delay(100); starting = false } }
 
     fun say(t: String, bad: Boolean = false) { tj?.cancel(); toast = Toast(t, bad); tj = viewModelScope.launch { delay(if (t.length > 60) 5500 else 3200); toast = null } }
     fun go(s: Scr) { if (stack.lastOrNull() != s) stack.add(s) }

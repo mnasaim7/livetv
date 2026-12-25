@@ -1,2 +1,3 @@
-Data usage graph for every customer: months, days, hours and 5-minute steps
-Update the app from inside the app
+New opening screen and login screen
+Open ONU works again
+Open the OLT from the Network tab
