@@ -1,0 +1,74 @@
+"""Test server with invented customers. Same answers as api.php, nothing real."""
+import json, random, re, datetime as D
+from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
+from urllib.parse import urlparse, parse_qs
+random.seed(7)
+NOW = lambda: D.datetime.utcnow() + D.timedelta(hours=5)
+F = lambda t: t.strftime('%Y-%m-%d %H:%M:%S')
+LOC = [('Noul Hithar', 'noul-'), ('Jora Basti', 'jora-'), ('Hari Ke Noul', 'hkn-'), ('Joian Hithar', 'joian-'), ('Olakh Hithar', 'olakh-'), ('Other', '')]
+A = 'Usman Bilal Irfan Kashif Naeem Tahir Riasat Buta Waqas Hamza Adnan Farhan Sajid Imran Rizwan Zahid Asif Nadeem Akram Salman'.split(); B = 'Sample Test Demo Example Trial'.split()
+PERMS = {'pay': 'Record payments', 'discount': 'Give discounts', 'extra': 'Add extra charges / extend service', 'edit_payment': 'Edit or delete payments', 'renew': 'Renew connections', 'renew_reverse': 'Undo a renewal', 'block': 'Block / unblock connections', 'add_customer': 'Add new customers', 'edit_customer': 'Edit customers (name, PPP, package)', 'reset_mac': 'Reset MAC address', 'devices': 'Open customer ONU / router pages', 'discontinue': 'Discontinue / reactivate', 'see_amounts': 'See totals (collections, pending)', 'collections': 'Collections page and reports', 'export': 'Export to Excel/CSV', 'staff_cash': 'Receive cash from staff', 'users': 'Manage staff accounts'}
+SESS, POSTS, rows, onus = set(), [], [], []
+def build():
+    now = NOW(); mac = lambda i, j: 'B4:54:59:%02X:%02X:%02X' % (i // 256, i % 256, j)
+    for i in range(205):
+        l, p = LOC[i % 6]; n = '%s %s' % (B[i % 5], A[i % 20]) if i != 4 else 'Muhammad Sample Afzaal Hussain Dongi'; ppp = p + n.lower().replace(' ', '-') + ('' if i < 20 else '-%d' % i)
+        price = [1000, 1500, 2000, 1700, 3000][i % 5]; months = 0 if i % 3 == 0 else 2 + i % 2 if i % 16 == 5 else 1; due = now + D.timedelta(days=(i * 7) % 29 - 2); start = due - D.timedelta(days=30); tot = price * months
+        online = not (i % 9 == 0 or (i % 4 == 3 and i % 3 == 1)); st = 'suspended' if i % 41 == 4 else 'active'
+        pays = [[1000 + i, price, ['mnasaim', 'ali', 'sajid'][i % 3], F(now - D.timedelta(hours=i % 60, minutes=i)), 'cash' if i % 2 else '']] if months == 0 else []
+        rows.append(dict(ppp=ppp, name=n, phone='+92300%07d' % (i * 7919 % 10**7) if i != 9 else '', package='%d Mbps' % (3 + i % 6), expiry=due.strftime('%Y-%m-%d'), loc=l, in_panel=True, acct='active' if i < 199 else 'discontinued', disc_at=F(now) if i >= 199 else None, disc_by='ali', disc_reason='Moved house', fu_note='Will pay after salary' if i == 5 else '', fu_date=now.strftime('%Y-%m-%d') if i == 5 else None, fu_by='ali', last_by='ali', pays=pays, online=online or i == 4, zstate=st, zdays=5, zblocked=i == 50, uptime='3d 4h', created='2025-04-06T11:28:29.000Z', mac=mac(i, 2), onu_mac=mac(i, 1), use_day='1.2 GB', use_month='61 GB', bill_sms=i % 7 != 0, price=price, status='paid' if months == 0 else 'unpaid', current_due=price, current_balance=price if months else 0, current_paid=0, carry_forward=price * max(0, months - 1), grand_total=tot, frozen_balance=price, months_pending=months, oldest_unpaid='', advance=0, last_paid_at=F(now - D.timedelta(days=20)), last_paid_amount=price, start_month='2026-03', cycle_day=due.day, cycle_from=start.strftime('%Y-%m-%d'), cycle_to=due.strftime('%Y-%m-%d'), oldest_from='', days_overdue=0, bills=[[(start - D.timedelta(days=30 * k)).strftime('%Y-%m-%d'), (due - D.timedelta(days=30 * k)).strftime('%Y-%m-%d'), price] for k in range(months)]))
+        pon = 1 + i % 4; cut = pon == 4 and i % 3 == 1
+        onus.append(dict(mac=mac(i, 1), pon=pon, onu=1 + i // 4, online=online and not cut, rx=[-19.4, -21.3, -23.8, -25.6, -21.9, -20.2][i % 6] if i % 37 != 4 else -28.6, tx=2.1, temp=38.2, signal_at=F(now), distance=400 + i * 13, ports='', on_since=F(now - D.timedelta(hours=30)), off_since=F(now - D.timedelta(hours=1, minutes=10 + i % 3)) if cut else F(now - D.timedelta(hours=5 + i)), ppp=ppp if i % 20 != 19 else None, manual=False, seen_at=F(now)))
+build()
+def ledger(ppp):
+    r = next(x for x in rows if x['ppp'] == ppp); now = NOW()
+    tx = [dict(id=k + 1, billing_month='2026-12', price=r['price'], discount=100 if k == 2 else 0, paid_amount=r['price'], outstanding=0, extended=False, comment='JazzCash' if k % 2 else '', submitted_by='ali', edited_by='', date=F(now - D.timedelta(days=30 * k + 20)), archived=False) for k in range(8)]
+    return dict(account=dict(ppp=ppp, acct=r['acct'], opening_balance=0), summary={}, months=[], transactions=tx, log=[dict(action='renewed', note='Renewed until 27 Jan 2027', frozen_balance=0, done_by='ali', created_at=F(now)), dict(action='bill_sms_off', note=None, frozen_balance=0, done_by='mnasaim', created_at=F(now))])
+def hist():
+    now = NOW(); off = [now - D.timedelta(hours=15), now - D.timedelta(hours=1)]
+    h = [[F(now - D.timedelta(hours=k)), (-24.9 if k > 100 else -21.4) + (k % 3) * .1] for k in range(24 * 20, 0, -1) if not 1 < k < 15.2] + [[F(now - D.timedelta(minutes=50)), -30.97], [F(now), -30.9]]
+    return h, [[F(now - D.timedelta(hours=200)), F(now - D.timedelta(hours=199, minutes=40))], [F(off[0]), F(off[1])]]
+def answer(a, q, b):
+    now = NOW(); ppp = (q.get('ppp') or [''])[0] or b.get('ppp', '')
+    user = dict(username='mnasaim', name='Administrator', role='superadmin', locations=['all'], perms={k: True for k in PERMS})
+    if a == 'me': return dict(user=user, locations=[l for l, _ in LOC], perm_list=PERMS)
+    if a == 'dashboard': return dict(month=now.strftime('%Y-%m'), today=now.strftime('%Y-%m-%d'), generated_at=F(now), warning='', rows=rows, trend=[], users=[user, dict(username='ali', name='Ali'), dict(username='sajid', name='Sajid')], net_live=True)
+    if a == 'router': return dict(state='on', age=24, seen_at=F(now), since=F(now), fast=True, name='main', uptime='3w2d04:05:06', cpu='7', version='7', connected=183, events=[dict(down_at=F(now - D.timedelta(hours=14, minutes=14)), up_at=F(now - D.timedelta(hours=14)))])
+    if a == 'onus': return dict(onus=onus, at=F(now - D.timedelta(minutes=2)), stale=False)
+    if a == 'onu': h, o = hist(); return dict(onu=dict(next((x for x in onus if x['ppp'] == ppp), onus[0]), rx=-30.9), hist=h, off=o, at=F(now), stale=False)
+    if a == 'netinfo': r = next(x for x in rows if x['ppp'] == ppp); return dict(live=True, found=True, info=dict(online=r['online'], zstate=r['zstate'], blocked=False, uptime='24m 18s', plan='8 Mbps', plan_id='p1', ip='10.5.5.52', mac=r['mac'], disconnected_at='2026-12-24T18:42:28.000Z', q=dict(day_total=1.2e9, month_total=61.4e9)), usage={})
+    if a == 'ledger': return ledger(ppp)
+    if a == 'plans': return dict(plans=[dict(id='p1', name='3 Mbps', price=1000), dict(id='p2', name='5 Mbps', price=1500), dict(id='p3', name='8 Mbps', price=2000)])
+    if a == 'staff_cash': return dict(staff=[dict(username='ali', name='Ali', month=96000, collected=400000, handed=386000, in_hand=14000, last_handover=F(now)), dict(username='sajid', name='Sajid', month=41000, collected=41000, handed=41000, in_hand=0, last_handover=F(now))], history=[dict(id=1, username='ali', amount=20000, note='office', received_by='mnasaim', created_at=F(now))], can_receive=True)
+    if a == 'users': return dict(users=[user, dict(username='ali', name='Ali', role='standard', locations=['Noul Hithar', 'Jora Basti'], perms=dict(pay=True, renew=True)), dict(username='sajid', name='Sajid', role='admin', locations=['all'], perms={k: True for k in PERMS})])
+    if a == 'renew_last': return dict(last=dict(id=3, months=1, old_end='2026-12-27', created_at=F(now), done_by='ali', payment_id=1, paid=2000))
+    if a == 'pay': return dict(message='Payment recorded.', id=9, sms='sent', net=dict(status='renewed', message='Renewed until 27 Jan 2027.'))
+    if a == 'net_create': return dict(message='Connection created.', ppp=b['ppp'], activated=True)
+    if a == 'bill_sms': next(x for x in rows if x['ppp'] == ppp)['bill_sms'] = b['on']; return dict(on=b['on'], message='Monthly bill SMS is ' + ('on.' if b['on'] else 'off.'))
+    return dict(message='Saved.')
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def out(self, code, body, ct='application/json', ck=''):
+        d = body if isinstance(body, bytes) else json.dumps(body).encode(); self.send_response(code); self.send_header('Content-Type', ct); self.send_header('Content-Length', str(len(d)))
+        if ck: self.send_header('Set-Cookie', ck)
+        self.end_headers(); self.wfile.write(d)
+    def do_GET(self):
+        u = urlparse(self.path); q = parse_qs(u.query)
+        if u.path == '/portal': return self.out(200, b'<meta name=viewport content="width=device-width"><body style="font-family:sans-serif;margin:40px"><h2>Portal test page</h2><input placeholder="Username"><p><button>Log in</button>', 'text/html')
+        if u.path == '/posts': return self.out(200, POSTS)
+        self.api(q, {})
+    def do_POST(self):
+        b = json.loads(self.rfile.read(int(self.headers.get('Content-Length', 0))) or b'{}'); self.api(parse_qs(urlparse(self.path).query), b)
+    def api(self, q, b):
+        a = (q.get('action') or [''])[0]
+        if self.command == 'POST':
+            if self.headers.get('X-Requested-With') != 'airlinks': return self.out(403, dict(success=False, message='Bad request origin.'))
+            POSTS.append([a, {k: ('***' if k in ('password', 'old', 'new') else v) for k, v in b.items()}])
+        if a == 'login':
+            if b.get('password') != 'test1234': return self.out(401, dict(success=False, message='Username or password is incorrect.'))
+            s = '%030x' % random.getrandbits(120); SESS.add(s); return self.out(200, dict(success=True, user=dict(username='mnasaim')), ck='ALBILL=' + s + '; path=/; HttpOnly')
+        m = re.search(r'ALBILL=(\w+)', self.headers.get('Cookie') or '')
+        if a == 'expire': SESS.clear(); return self.out(200, dict(success=True))
+        if not m or m[1] not in SESS: return self.out(401, dict(success=False, message='Session expired. Please sign in again.', auth=False))
+        self.out(200, dict(success=True, **answer(a, q, b)))
+if __name__ == '__main__': ThreadingHTTPServer(('0.0.0.0', 8099), H).serve_forever()

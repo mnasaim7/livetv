@@ -1,0 +1,58 @@
+"""Installs the app on the emulator, signs in, walks through every screen at several phone and tablet sizes and saves pictures."""
+import subprocess as S, time, re, os, json, urllib.request, sys
+P = 'com.airlinksnetwork.app.qa'; A = P + '/com.airlinks.app.MainActivity'; os.makedirs('shots', exist_ok=True); bad = []
+def adb(*a, b=False): r = S.run(['adb', *a], capture_output=True, timeout=120); return r.stdout if b else r.stdout.decode(errors='replace') + r.stderr.decode(errors='replace')
+sh = lambda c: adb('shell', c)
+def ui():
+    for _ in range(4):
+        sh('uiautomator dump /sdcard/u.xml'); x = sh('cat /sdcard/u.xml')
+        if '<node' in x: return x
+        time.sleep(1)
+    return ''
+def find(t, x=None):
+    for m in re.finditer(r'<node [^>]*?>', x or ui()):
+        n = m[0]
+        if ('text="%s"' % t) in n or ('content-desc="%s"' % t) in n:
+            a = list(map(int, re.findall(r'\d+', re.search(r'bounds="([^"]+)"', n)[1]))); return (a[0] + a[2]) // 2, (a[1] + a[3]) // 2
+def tap(t, wait=1.2):
+    for _ in range(6):
+        p = find(t)
+        if p: sh('input tap %d %d' % p); time.sleep(wait); return True
+        time.sleep(1)
+    bad.append('not found: ' + t); return False
+def shot(n): open('shots/%s.png' % n, 'wb').write(adb('exec-out', 'screencap', '-p', b=True)); alive(n)
+def alive(n):
+    if not sh('pidof ' + P).strip(): bad.append('app closed at ' + n); print(sh('logcat -d -b crash | tail -60'))
+def go(s, theme='light', wait=2.0): sh("am start -n %s --es go 's:%s' --es theme %s" % (A, s, theme)); time.sleep(wait)
+get = lambda p: json.load(urllib.request.urlopen('http://127.0.0.1:8099' + p))
+print(adb('install', '-r', '-g', sys.argv[1])); sh('settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0'); sh('settings put secure show_ime_with_hard_keyboard 0')
+sh('wm size 1080x2340; wm density 420'); sh('logcat -c'); print(sh('am start -W -n ' + A)); time.sleep(4); shot('01_login')
+x = ui(); p = find('Username', x); q = find('Password', x); print('fields', p, q)
+sh('input tap %d %d' % p); time.sleep(1); sh('input text mnasaim'); sh('input keyevent 111'); time.sleep(.6); tap('Password'); sh('input text wrong'); sh('input keyevent 111'); time.sleep(.6); tap('Log in', 3); shot('02_login_wrong')
+tap('Password'); sh('input keyevent 123'); sh('input keyevent ' + ' '.join(['67'] * 12)); sh('input text test1234'); sh('input keyevent 111'); time.sleep(.6); tap('Log in', 6); shot('03_home')
+if not find('Needs attention'): bad.append('home did not open')
+C = 'noul-sample-usman'; L = 'olakh-muhammad-sample-afzaal-hussain-dongi'
+SCR = [('home', 'home'), ('customers', 'customers'), ('customer', 'customer|' + C), ('collect', 'collect|jora-test-bilal'), ('signal', 'signal|jora-test-bilal'), ('network', 'network'), ('alerts', 'alerts'), ('more', 'more')]
+SIZES = [('small_320', '640x1136', 320, ''), ('phone_360', '720x1560', 320, ''), ('phone_411', '1080x2340', 420, ''), ('land', '2340x1080', 420, 'l'), ('fold_600', '1200x1920', 320, ''), ('tab_1280', '2560x1600', 320, ''), ('bigtext_360', '1080x2400', 480, 'f')]
+for i, (n, size, den, k) in enumerate(SIZES):
+    sh('wm size %s; wm density %d; settings put system font_scale %s' % (size, den, '1.5' if k == 'f' else '1.0')); time.sleep(3)
+    for j, (s, g) in enumerate(SCR):
+        if s == 'home': go('home')
+        else: go(g, 'dark' if (i + j) % 3 == 1 else 'light', 2.6 if '|' in g else 1.8)
+        shot('%s_%s' % (n, s))
+sh('settings put system font_scale 1.0; wm size 1080x2340; wm density 420'); time.sleep(3)
+for s, g in [('renew', 'renew|' + C), ('new', 'new'), ('edit', 'edit|' + C), ('collections', 'collections'), ('cash', 'cash'), ('staff', 'staff'), ('staffedit', 'staffedit'), ('settings', 'settings'), ('onus', 'onus'), ('pick', 'collect'), ('portal', 'portal'), ('longname', 'customer|' + L), ('disc', 'customer|noul-example-riasat-203')]: go(g, 'light', 3); shot('z_' + s)
+# real taps
+n0 = len(get('/posts')); go('collect|jora-test-bilal', wait=2.5); tap('5'); tap('00'); shot('t_keypad'); tap('Receive Rs 500', 4); shot('t_done')
+pay = [p for p in get('/posts')[n0:] if p[0] == 'pay']; print('pay', pay)
+if len(pay) != 1 or pay[0][1]['paid'] != 500: bad.append('payment sent %d times' % len(pay))
+if not find('received from Test Bilal'): bad.append('no receipt')
+tap('Print', 2); shot('t_print'); sh('input keyevent 4'); time.sleep(1)
+urllib.request.urlopen('http://127.0.0.1:8099/api.php?action=expire'); go('customer|' + C, wait=4); tap('More options', 1.5); shot('t_menu'); tap('Follow-up note', 1.5); shot('t_note')
+if not [p for p in get('/posts') if p[0] == 'login'][2:]: bad.append('did not sign in again after the session ended')
+sh('input keyevent 4'); time.sleep(.8); sh('input keyevent 4'); go('signal|' + C, wait=3); sh('input tap 700 1300'); time.sleep(1); shot('t_signal_touch')
+go('customers', wait=2); tap('Search customers'); sh('input text 0E'); sh('input text afzaal'); time.sleep(1); sh('input keyevent ' + ' '.join(['67'] * 12)); sh('input text afzaal'); time.sleep(1.5); shot('t_search')
+sh('svc wifi disable; svc data disable'); time.sleep(3); sh('am force-stop ' + P); sh('am start -W -n ' + A); time.sleep(7); shot('t_offline')
+if not find('Needs attention'): bad.append('no saved data offline')
+sh('svc wifi enable; svc data enable')
+c = sh('logcat -d -b crash'); print('CRASH LOG:', c[-6000:]); print('PROBLEMS:', bad); open('shots/result.json', 'w').write(json.dumps(dict(bad=bad, crash=c[-6000:]))); sys.exit(1 if bad or P in c else 0)

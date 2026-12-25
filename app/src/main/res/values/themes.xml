@@ -1,0 +1,4 @@
+<resources>
+  <style name="App" parent="android:Theme.Material.Light.NoActionBar"><item name="android:windowBackground">#EDF2FA</item><item name="android:colorAccent">#1557E0</item></style>
+  <style name="Splash" parent="Theme.SplashScreen"><item name="windowSplashScreenBackground">#1557E0</item><item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash</item><item name="postSplashScreenTheme">@style/App</item></style>
+</resources>

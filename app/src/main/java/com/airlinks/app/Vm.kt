@@ -1,0 +1,138 @@
+package com.airlinks.app
+
+import android.app.Application
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+
+data class Scr(val id: String, val arg: String = "", val title: String = "")
+class Toast(val text: String, val bad: Boolean)
+class Detail {
+    var ledger by mutableStateOf<JSONObject?>(null)
+    var net by mutableStateOf<JSONObject?>(null)
+    var onu by mutableStateOf<JSONObject?>(null)
+    var error by mutableStateOf("")
+    var busy by mutableStateOf(false)
+}
+class Plan(val id: String, val name: String, val price: Double)
+
+class Vm(app: Application) : AndroidViewModel(app) {
+    var me by mutableStateOf<Me?>(null); private set
+    var allLocs by mutableStateOf<List<String>>(emptyList()); private set
+    var permList by mutableStateOf<List<Pair<String, String>>>(emptyList()); private set
+    var dash by mutableStateOf<Dash?>(null); private set
+    var onus by mutableStateOf<List<Onu>>(emptyList()); private set
+    var onuAt by mutableStateOf(""); private set
+    var router by mutableStateOf<Router?>(null); private set
+    var loading by mutableStateOf(false); private set
+    var error by mutableStateOf(""); private set
+    var stale by mutableStateOf(false); private set          // showing saved data without internet
+    var plans by mutableStateOf<List<Plan>>(emptyList()); private set
+    val details = mutableStateMapOf<String, Detail>()
+
+    var tab by mutableStateOf("home")
+    val stack = mutableStateListOf<Scr>()
+    var filter by mutableStateOf("all"); var query by mutableStateOf(""); var place by mutableStateOf("")
+    var theme by mutableStateOf(Store.theme); private set
+    var hide by mutableStateOf(Store.hideMoney); private set
+    var locked by mutableStateOf(Store.appLock && Store.user.isNotEmpty())
+    var toast by mutableStateOf<Toast?>(null); private set
+    var seen by mutableStateOf(Store.alertsSeen); private set
+    private var tj: Job? = null
+
+    init {
+        if (Store.user.isNotEmpty()) {
+            Store.readData("me")?.let { runCatching { readMe(JSONObject(it)) } }
+            Store.readData("dash")?.let { runCatching { dash = Dash(JSONObject(it)) } }
+            Store.readData("onus")?.let { runCatching { readOnus(JSONObject(it)) } }
+            if (me != null) { refresh(); Watch.start(app) } else signOut()
+        }
+        viewModelScope.launch { while (true) { delay(60_000); if (me != null && visible && !loading) { runCatching { router = Router(Api.call("router")) }; if (++tick % 3 == 0) refresh(false) } } }
+    }
+    var visible = false; private var tick = 0
+
+    fun say(t: String, bad: Boolean = false) { tj?.cancel(); toast = Toast(t, bad); tj = viewModelScope.launch { delay(if (t.length > 60) 5500 else 3200); toast = null } }
+    fun go(s: Scr) { if (stack.lastOrNull() != s) stack.add(s) }
+    fun open(id: String, arg: String = "") = go(Scr(id, arg))
+    fun back() { if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex) else if (tab != "home") tab = "home" }
+    fun goTab(t: String) { stack.clear(); tab = t }
+    fun setTheme2(t: String) { theme = t; Store.theme = t }
+    fun toggleMoney() { hide = !hide; Store.hideMoney = hide }
+    fun markSeen(k: String) { seen = k; Store.alertsSeen = k }
+
+    private fun readMe(j: JSONObject) {
+        me = Me(j.optJSONObject("user") ?: j)
+        j.optJSONArray("locations")?.takeIf { j.has("user") }?.let { a -> allLocs = (0 until a.length()).map { a.optString(it) } }
+        j.optJSONObject("perm_list")?.let { p -> permList = p.keys().asSequence().map { it to p.optString(it) }.toList() }
+    }
+    private fun readOnus(j: JSONObject) { onus = j.list("onus").map { Onu(it) }; onuAt = j.str("at") }
+
+    fun login(u: String, p: String, done: (String?) -> Unit) = viewModelScope.launch {
+        try {
+            Api.login(u, p)
+            val j = Api.call("me"); Store.saveData("me", j.toString()); readMe(j)
+            tab = "home"; stack.clear(); Watch.start(getApplication()); done(null); refresh()
+        } catch (e: ApiError) { done(e.message) }
+    }
+    fun signOut() {
+        viewModelScope.launch { runCatching { Api.call("logout") } ; Store.signOut() }
+        Store.pass = ""; Watch.stop(getApplication())
+        me = null; dash = null; onus = emptyList(); router = null; details.clear(); stack.clear(); tab = "home"; error = ""; locked = false; plans = emptyList()
+        filter = "all"; query = ""; place = ""
+    }
+
+    fun refresh(show: Boolean = true) = viewModelScope.launch {
+        if (loading) return@launch
+        if (show || dash == null) loading = true
+        val r = launch { runCatching { router = Router(Api.call("router")) } }
+        val o = launch { if (me?.can("devices") == true) runCatching { val j = Api.call("onus"); Store.saveData("onus", j.toString()); readOnus(j) } }
+        try {
+            val j = Api.call("dashboard"); dash = Dash(j); Store.saveData("dash", j.toString()); error = ""; stale = false
+        } catch (e: ApiError) {
+            if (e.code == 401) { signOut(); say("Please sign in again.", true) } else { error = e.message ?: ""; stale = dash != null }
+        } catch (e: Exception) { error = "The answer from the server could not be read." }
+        r.join(); o.join(); loading = false
+    }
+
+    fun customer(ppp: String): Customer? = dash?.by?.get(ppp.lowercase())
+    fun detail(ppp: String): Detail = details.getOrPut(ppp.lowercase()) { Detail() }
+    fun loadDetail(ppp: String) = viewModelScope.launch {
+        val d = detail(ppp); if (d.busy) return@launch
+        d.busy = true; d.error = ""
+        val a = launch { try { d.ledger = Api.call("ledger", mapOf("ppp" to ppp, "price" to "${customer(ppp)?.price ?: 0.0}")) } catch (e: ApiError) { d.error = e.message ?: "" } }
+        val b = launch { runCatching { d.net = Api.call("netinfo", mapOf("ppp" to ppp)) } }
+        val c = launch { runCatching { d.onu = Api.call("onu", mapOf("ppp" to ppp)) } }
+        a.join(); b.join(); c.join(); d.busy = false
+    }
+
+    /** Sends a change, then loads fresh numbers */
+    fun act(action: String, body: JSONObject, ppp: String = "", quiet: Boolean = false, fail: (String) -> Unit = {}, done: (JSONObject) -> Unit = {}) = viewModelScope.launch {
+        try {
+            val j = Api.call(action, body = body)
+            if (!quiet) say(j.str("message").replace("Zima", "network").replace("zima", "network").ifEmpty { "Saved" })
+            done(j); refresh(false); if (ppp.isNotEmpty()) loadDetail(j.str("ppp").ifEmpty { ppp })
+        } catch (e: ApiError) {
+            if (e.code == 401) { signOut(); say("Please sign in again.", true) } else { val m = (e.message ?: "Something went wrong.").replace("Zima", "network"); fail(m); if (e.offline) refresh(false) }
+        }
+    }
+    suspend fun ask(action: String, body: JSONObject? = null): JSONObject = Api.call(action, body = body)
+    fun loadPlans() = viewModelScope.launch { if (plans.isEmpty()) runCatching { plans = Api.call("plans").list("plans").map { Plan(it.str("id"), it.str("name"), it.num("price")) } }.onFailure { say(it.message ?: "Packages could not be loaded", true) } }
+
+    fun handle(go: String) {
+        if (me == null || go.isEmpty()) return
+        when {
+            go.startsWith("c:") -> { goTab("customers"); open("customer", go.drop(2)) }
+            go == "network" -> goTab("network")
+            go == "due" -> { filter = "due"; goTab("customers") }
+            go.startsWith("s:") -> go.drop(2).split("|").let { goTab("home"); if (it[0] in listOf("customers", "network", "more")) goTab(it[0]) else open(it[0], it.getOrElse(1) { "" }) }
+        }
+    }
+}
