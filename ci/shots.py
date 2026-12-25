@@ -14,6 +14,17 @@ def find(t, x=None):
         n = m[0]
         if ('text="%s"' % t) in n or ('content-desc="%s"' % t) in n:
             a = list(map(int, re.findall(r'\d+', re.search(r'bounds="([^"]+)"', n)[1]))); return (a[0] + a[2]) // 2, (a[1] + a[3]) // 2
+def boxes():
+    out = []
+    for m in re.finditer(r'<node [^>]*?class="android.widget.EditText"[^>]*?>', ui()):
+        a = list(map(int, re.findall(r'\d+', re.search(r'bounds="([^"]+)"', m[0])[1]))); out.append((a[0] + (a[2] - a[0]) // 3, (a[1] + a[3]) // 2))
+    return out
+def fill(i, text, clear=0):
+    b = boxes()
+    if len(b) <= i: bad.append('no text box %d' % i); return
+    sh('input tap %d %d' % b[i]); time.sleep(.8)
+    if clear: sh('input keyevent 123'); sh('input keyevent ' + ' '.join(['67'] * clear))
+    sh('input text ' + text); time.sleep(.5)
 def tap(t, wait=1.2):
     for _ in range(6):
         p = find(t)
@@ -27,9 +38,8 @@ def go(s, theme='light', wait=2.0): sh("am start -n %s --es go 's:%s' --es theme
 get = lambda p: json.load(urllib.request.urlopen('http://127.0.0.1:8099' + p))
 print(adb('install', '-r', '-g', sys.argv[1])); sh('settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0'); sh('settings put secure show_ime_with_hard_keyboard 0')
 sh('wm size 1080x2340; wm density 420'); sh('logcat -c'); print(sh('am start -W -n ' + A)); time.sleep(4); shot('01_login')
-x = ui(); p = find('Username', x); q = find('Password', x); print('fields', p, q)
-sh('input tap %d %d' % p); time.sleep(1); sh('input text mnasaim'); sh('input keyevent 111'); time.sleep(.6); tap('Password'); sh('input text wrong'); sh('input keyevent 111'); time.sleep(.6); tap('Log in', 3); shot('02_login_wrong')
-tap('Password'); sh('input keyevent 123'); sh('input keyevent ' + ' '.join(['67'] * 12)); sh('input text test1234'); sh('input keyevent 111'); time.sleep(.6); tap('Log in', 6); shot('03_home')
+fill(0, 'mnasaim'); fill(1, 'wrong'); shot('02_keyboard'); sh('input keyevent 111'); time.sleep(1); tap('Log in', 3); shot('02_login_wrong')
+fill(1, 'test1234', 12); sh('input keyevent 111'); time.sleep(1); tap('Log in', 6); shot('03_home')
 if not find('Needs attention'): bad.append('home did not open')
 C = 'noul-sample-usman'; L = 'olakh-muhammad-sample-afzaal-hussain-dongi'
 SCR = [('home', 'home'), ('customers', 'customers'), ('customer', 'customer|' + C), ('collect', 'collect|jora-test-bilal'), ('signal', 'signal|jora-test-bilal'), ('network', 'network'), ('alerts', 'alerts'), ('more', 'more')]
@@ -51,7 +61,7 @@ tap('Print', 2); shot('t_print'); sh('input keyevent 4'); time.sleep(1)
 urllib.request.urlopen('http://127.0.0.1:8099/api.php?action=expire'); go('customer|' + C, wait=4); tap('More options', 1.5); shot('t_menu'); tap('Follow-up note', 1.5); shot('t_note')
 if not [p for p in get('/posts') if p[0] == 'login'][2:]: bad.append('did not sign in again after the session ended')
 sh('input keyevent 4'); time.sleep(.8); sh('input keyevent 4'); go('signal|' + C, wait=3); sh('input tap 700 1300'); time.sleep(1); shot('t_signal_touch')
-go('customers', wait=2); tap('Search customers'); sh('input text 0E'); sh('input text afzaal'); time.sleep(1); sh('input keyevent ' + ' '.join(['67'] * 12)); sh('input text afzaal'); time.sleep(1.5); shot('t_search')
+go('customers', wait=2); fill(0, 'afzaal'); time.sleep(1.5); shot('t_search')
 sh('svc wifi disable; svc data disable'); time.sleep(3); sh('am force-stop ' + P); sh('am start -W -n ' + A); time.sleep(7); shot('t_offline')
 if not find('Needs attention'): bad.append('no saved data offline')
 sh('svc wifi enable; svc data enable')
