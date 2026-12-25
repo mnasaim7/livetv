@@ -54,7 +54,7 @@ import kotlin.math.abs
                     Sub(when { r == null -> "No answer yet"; off -> time(r.seen)?.let { "No signal since ${at(it)}" } ?: ""; r.fast && r.cpu.isNotEmpty() -> "CPU ${r.cpu}%, on for ${r.uptime}"; on -> "Last signal ${durS(r.age)} ago"; else -> "Waiting for the first signal" }) }
                 if (on) Column(horizontalAlignment = Alignment.End) { T("${r!!.connected}", size = 19, w = 800); Sub("connected") }
             } }
-            if (d != null) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { listOf(Triple("Online", d.online, "online"), Triple("Offline", d.offline, "offline"), Triple("Suspended", d.active.count { it.suspended }, "suspended")).forEach { (t, n, k) -> Card(Modifier.weight(1f), 20.dp, onClick = { vm.filter = k; vm.goTab("customers") }, pad = PaddingValues(14.dp, 12.dp)) { T("$n", size = 23, w = 800, color = when (k) { "online" -> pal.ok; "offline" -> pal.bad; else -> pal.warn }, max = 1); Sub(t, max = 1) } } }
+            if (d != null) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { listOf(Triple("Online", d.online, "online"), Triple("Offline", d.offline, "offline"), Triple("Suspended", d.active.count { it.suspended }, "suspended")).forEach { (t, n, k) -> Card(Modifier.weight(1f), 20.dp, onClick = { vm.filter = k; vm.goTab("customers") }, pad = PaddingValues(14.dp, 12.dp)) { T("$n", size = 23, w = 800, color = when (k) { "online" -> pal.ok; "offline" -> pal.bad; else -> pal.warn }, max = 1); Fit(t, 13, 500, pal.mut) } } }
             if (dev) {
                 cuts(vm.onus, 12).forEach { Notice("${it.count} ONUs went offline together on PON ${it.pon} at ${clock(it.at)}. Check the line and the power there.", 3, "router", "View") { vm.open("onus", "p${it.pon}") } }
                 if (vm.onus.isNotEmpty()) Card { vm.onus.groupBy { it.pon }.toSortedMap().entries.forEachIndexed { i, (p, l) -> if (i > 0) Line(); val n = l.count { it.online }; val f = n.toFloat() / l.size; val bad = f < .75f
@@ -82,7 +82,7 @@ import kotlin.math.abs
         Column(Modifier.widthIn(max = 760.dp).align(Alignment.CenterHorizontally)) {
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp), Arrangement.spacedBy(8.dp)) { T1.forEach { (k, t) -> Chip("$t ${base.count { ok(k, it) }}", f == k) { f = k } } }
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 10.dp), Arrangement.spacedBy(8.dp)) { Chip("All PONs", pon == 0) { pon = 0 }; vm.onus.map { it.pon }.distinct().sorted().forEach { p -> Chip("PON $p", pon == p) { pon = p } } }
-            Pull(vm.loading, { vm.refresh() }, Modifier.weight(1f)) { LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 40.dp)) {
+            Pull(vm.loading, { vm.refresh() }, Modifier.weight(1f)) { LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 26.dp + endPad())) {
                 if (l.isEmpty()) item { Card { Empty("No ONU here", "Nothing matches this list.") } }
                 itemsIndexed(l, { _, o -> o.mac }) { i, o -> val r = 24.dp; Column(Modifier.clip(RoundedCornerShape(if (i == 0) r else 0.dp, if (i == 0) r else 0.dp, if (i == l.lastIndex) r else 0.dp, if (i == l.lastIndex) r else 0.dp)).background(pal.card)) { if (i > 0) Line(); OnuRow(vm, o) } }
             } }

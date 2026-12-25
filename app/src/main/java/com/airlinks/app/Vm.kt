@@ -132,7 +132,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
             go.startsWith("c:") -> { goTab("customers"); open("customer", go.drop(2)) }
             go == "network" -> goTab("network")
             go == "due" -> { filter = "due"; goTab("customers") }
-            go.startsWith("s:") -> go.drop(2).split("|").let { goTab("home"); if (it[0] in listOf("customers", "network", "more")) goTab(it[0]) else open(it[0], it.getOrElse(1) { "" }) }
+            go.startsWith("s:") -> go.drop(2).split("|").let { goTab("home"); if (it[0] in listOf("home", "customers", "network", "more")) goTab(it[0]) else open(it[0], it.getOrElse(1) { "" }) }
         }
     }
 }

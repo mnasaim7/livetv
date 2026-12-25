@@ -46,7 +46,7 @@ fun stateTag(c: Customer): Pair<String, Int> = when { c.off -> "Discontinued" to
 fun dueText(c: Customer): String { val d = c.daysLeft ?: return c.pack; return (if (d < 0) "expired " else "due ") + dShort(c.due) }
 
 @Composable fun CustomerRow(c: Customer, on: () -> Unit) { val (t, tone) = stateTag(c)
-    Item(c.name, listOf(c.pack, dueText(c)).filter { it.isNotEmpty() }.joinToString(", "), text = initials(c.name), tone = if (tone == 4) 4 else if (c.owes && c.months >= 2) 3 else if (c.owes || c.suspended) 2 else 1, dot = if (c.off) null else c.online, onClick = on, subMax = 1) { T(rs(if (c.off) c.frozen else c.total), w = 800, max = 1); Tag(t, tone) } }
+    Item(c.name, listOf(c.pack, dueText(c)).filter { it.isNotEmpty() }.joinToString(", "), text = initials(c.name), tone = if (tone == 4) 4 else if (c.owes && c.months >= 2) 3 else if (c.owes || c.suspended) 2 else 1, dot = if (c.off) null else c.online, onClick = on, subMax = if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.2f) 2 else 1) { T(rs(if (c.off) c.frozen else c.total), w = 800, max = 1); Tag(t, tone) } }
 
 @Composable private fun Search(v: String, on: (String) -> Unit) = Row(Modifier.fillMaxWidth().lift(RoundedCornerShape(19.dp)).clip(RoundedCornerShape(19.dp)).background(pal.card).heightIn(min = 54.dp).padding(start = 17.dp, end = 6.dp), Arrangement.spacedBy(11.dp), Alignment.CenterVertically) {
     Ic("search", tint = pal.mut)
@@ -67,7 +67,7 @@ fun dueText(c: Customer): String { val d = c.daysLeft ?: return c.pack; return (
             LazyRow(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(fs, { it.first }) { (k, t, n) -> Chip("$t $n", vm.filter == k) { vm.filter = k } } }
         }
         Pull(vm.loading && d != null, { vm.refresh() }, Modifier.weight(1f)) {
-            LazyColumn(Modifier.widthIn(max = 760.dp).fillMaxSize().align(Alignment.TopCenter), st, PaddingValues(start = 20.dp, end = 20.dp, bottom = 26.dp)) {
+            LazyColumn(Modifier.widthIn(max = 760.dp).fillMaxSize().align(Alignment.TopCenter), st, PaddingValues(start = 20.dp, end = 20.dp, bottom = 26.dp + endPad())) {
                 item { Column(Modifier.padding(bottom = if (vm.error.isNotEmpty()) 12.dp else 0.dp)) { StaleNote(vm) } }
                 if (d == null) item { if (vm.error.isEmpty()) Loading("Loading your customers") }
                 else if (rows.isEmpty()) item { Card { Empty("No customer found", if (vm.query.isNotEmpty()) "Check the spelling, or search by phone or MAC." else "Nobody is in this list right now.") } }
@@ -87,7 +87,7 @@ fun dueText(c: Customer): String { val d = c.daysLeft ?: return c.pack; return (
     Column { Bar(title, "Choose the customer", { vm.back() })
         Column(Modifier.widthIn(max = 640.dp).align(Alignment.CenterHorizontally)) {
             Box(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 14.dp)) { Search(q) { q = it } }
-            LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 40.dp)) {
+            LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 26.dp + endPad())) {
                 if (rows.isEmpty()) item { Card { Empty("No customer found", "Check the spelling, or search by phone or MAC.") } }
                 itemsIndexed(rows, { _, c -> c.ppp }) { i, c -> val r = 24.dp; Column(Modifier.clip(RoundedCornerShape(if (i == 0) r else 0.dp, if (i == 0) r else 0.dp, if (i == rows.lastIndex) r else 0.dp, if (i == rows.lastIndex) r else 0.dp)).background(pal.card)) { if (i > 0) Line(); CustomerRow(c) { vm.back(); vm.open(next, c.ppp) } } }
             }
@@ -103,7 +103,7 @@ fun reminder(c: Customer) = buildString {
     if (c.arrears > 0) { val n = c.months - if (c.current > 0) 1 else 0; append("\nThis month: ${rs(c.current)}\nPrevious unpaid (${plural(n, "month")}): ${rs(c.arrears)}") }
     append("\n*Total due: ${rs(c.total)}*\n\nPlease clear your dues to avoid service interruption. Thank you.")
 }
-@Composable private fun Act(ic: String, t: String, tone: Int, m: Modifier, on: () -> Unit) = Column(m.clip(RoundedCornerShape(20.dp)).clickable(role = Role.Button, onClick = on).padding(vertical = 3.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) { Badge(icon = ic, tone = tone, size = 54.dp); T(t, size = 13, w = 700, max = 2, align = TextAlign.Center) }
+@Composable private fun Act(ic: String, t: String, tone: Int, m: Modifier, on: () -> Unit) = Column(m.clip(RoundedCornerShape(20.dp)).clickable(role = Role.Button, onClick = on).padding(vertical = 3.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) { Badge(icon = ic, tone = tone, size = 54.dp); Fit(t, 13, 700, pal.ink) }
 
 @Composable fun Profile(vm: Vm, ppp: String) {
     val c = vm.customer(ppp); val me = vm.me ?: return; val x = LocalContext.current; val d = vm.detail(ppp)

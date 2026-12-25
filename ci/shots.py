@@ -45,6 +45,7 @@ sh('wm size 1080x2340; wm density 420'); sh('logcat -c'); print(sh('am start -W 
 fill(0, 'mnasaim'); fill(1, 'wrong'); shot('02_keyboard'); sh('input keyevent 111'); time.sleep(1); tap('Log in', 3); shot('02_login_wrong')
 fill(1, 'test1234', 12); sh('input keyevent 111'); time.sleep(1); tap('Log in', 6); shot('03_home')
 if not find('Needs attention'): bad.append('home did not open')
+sys.path.insert(0, 'ci'); import mock; DISC = next(r['ppp'] for r in mock.rows if r['acct'] == 'discontinued')
 C = 'noul-sample-usman'; L = 'olakh-muhammad-sample-afzaal-hussain-dongi'
 SCR = [('home', 'home'), ('customers', 'customers'), ('customer', 'customer|' + C), ('collect', 'collect|jora-test-bilal'), ('signal', 'signal|jora-test-bilal'), ('network', 'network'), ('alerts', 'alerts'), ('more', 'more')]
 SIZES = [('small_320', '640x1136', 320, ''), ('phone_360', '720x1560', 320, ''), ('phone_411', '1080x2340', 420, ''), ('land', '2340x1080', 420, 'l'), ('fold_600', '1200x1920', 320, ''), ('tab_1280', '2560x1600', 320, ''), ('bigtext_360', '1080x2400', 480, 'f')]
@@ -55,7 +56,9 @@ for i, (n, size, den, k) in enumerate(SIZES):
         else: go(g, 'dark' if (i + j) % 3 == 1 else 'light', 2.6 if '|' in g else 1.8)
         shot('%s_%s' % (n, s))
 sh('settings put system font_scale 1.0; wm size 1080x2340; wm density 420'); time.sleep(3)
-for s, g in [('renew', 'renew|' + C), ('new', 'new'), ('edit', 'edit|' + C), ('collections', 'collections'), ('cash', 'cash'), ('staff', 'staff'), ('staffedit', 'staffedit'), ('settings', 'settings'), ('onus', 'onus'), ('pick', 'collect'), ('portal', 'portal'), ('longname', 'customer|' + L), ('disc', 'customer|noul-example-riasat-203')]: go(g, 'light', 3); shot('z_' + s)
+for s, g in [('renew', 'renew|' + C), ('new', 'new'), ('edit', 'edit|' + C), ('collections', 'collections'), ('cash', 'cash'), ('staff', 'staff'), ('staffedit', 'staffedit'), ('settings', 'settings'), ('onus', 'onus'), ('pick', 'collect'), ('portal', 'portal'), ('longname', 'customer|' + L), ('disc', 'customer|%s')]: go(g % DISC if '%s' in g else g, 'light', 3); shot('z_' + s)
+# keyboard with a form
+go('edit|' + C, wait=2.5); fill(1, '1'); shot('t_form_keyboard'); sh('input keyevent 111'); time.sleep(.5)
 # real taps
 n0 = len(get('/posts')); go('collect|jora-test-bilal', wait=2.5); tap('5'); tap('00'); shot('t_keypad'); tap('Receive Rs 500', 4); shot('t_done')
 pay = [p for p in get('/posts')[n0:] if p[0] == 'pay']; print('pay', pay)

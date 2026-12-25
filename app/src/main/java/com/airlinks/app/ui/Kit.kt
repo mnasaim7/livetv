@@ -64,6 +64,15 @@ val Manrope = FontFamily(Font(R.font.manrope_500, FontWeight.Medium), Font(R.fon
 /* ---------- text ---------- */
 @Composable fun T(s: String, m: Modifier = Modifier, size: Int = 15, w: Int = 500, color: Color = Color.Unspecified, max: Int = Int.MAX_VALUE, align: TextAlign? = null, tight: Boolean = size >= 20) =
     Text(s, m, color = color.takeOrElse { LocalContentColor.current }, fontSize = size.sp, fontWeight = FontWeight(w), lineHeight = (size * if (tight) 1.2f else 1.4f).sp, letterSpacing = if (size >= 20) (-0.025).em else 0.em, maxLines = max, overflow = TextOverflow.Ellipsis, textAlign = align)
+/** One line that gets smaller instead of being cut */
+@Composable fun Fit(s: String, size: Int, w: Int, color: Color, m: Modifier = Modifier, min: Float = 9f) {
+    val d = LocalDensity.current; val wd = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+    var k by remember(s, d.fontScale, wd) { mutableFloatStateOf(size.toFloat()) }
+    Text(s, m, color, k.sp, fontWeight = FontWeight(w), lineHeight = (k * 1.35f).sp, maxLines = 1, softWrap = false, onTextLayout = { if (it.hasVisualOverflow && k * d.fontScale > min) k -= .5f })
+}
+/** Height of the bottom menu, so that lists can scroll behind it and still end above it */
+val LocalBottom = compositionLocalOf { 0.dp }
+@Composable fun endPad(): Dp = LocalBottom.current + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 @Composable fun Sub(s: String, m: Modifier = Modifier, max: Int = Int.MAX_VALUE, color: Color = pal.mut, align: TextAlign? = null) = T(s, m, 13, 500, color, max, align)
 @Composable fun H2(s: String, m: Modifier = Modifier) = T(s, m.padding(start = 2.dp, top = 6.dp).semantics { heading() }, 17, 800)
 
@@ -153,7 +162,7 @@ private val LocalDensity get() = androidx.compose.ui.platform.LocalDensity
 @Composable fun Seg(opts: List<Pair<String, String>>, sel: String, m: Modifier = Modifier, on: (String) -> Unit) = Row(m.fillMaxWidth().clip(RoundedCornerShape(17.dp)).background(pal.sink).padding(4.dp), Arrangement.spacedBy(4.dp)) {
     opts.forEach { (k, t) ->
         val a = k == sel; val s = RoundedCornerShape(14.dp)
-        Box(Modifier.weight(1f).then(if (a) Modifier.lift(s, 3.dp) else Modifier).clip(s).background(if (a) pal.card else Color.Transparent).clickable(role = Role.Tab) { on(k) }.heightIn(min = 44.dp).padding(horizontal = 4.dp, vertical = 8.dp), Alignment.Center) { T(t, size = 14, w = 700, color = if (a) pal.btx else pal.mut, max = 1) }
+        Box(Modifier.weight(1f).then(if (a) Modifier.lift(s, 3.dp) else Modifier).clip(s).background(if (a) pal.card else Color.Transparent).clickable(role = Role.Tab) { on(k) }.heightIn(min = 44.dp).padding(horizontal = 4.dp, vertical = 8.dp), Alignment.Center) { Fit(t, 14, 700, if (a) pal.btx else pal.mut) }
     }
 }
 @Composable fun Chip(s: String, on: Boolean, onClick: () -> Unit) = Box(Modifier.clip(CircleShape).background(if (on) pal.ink else pal.card).clickable(role = Role.Tab, onClick = onClick).heightIn(min = 42.dp).padding(horizontal = 16.dp), Alignment.Center) { T(s, size = 14, w = 700, color = if (on) pal.bg else pal.ink, max = 1) }
@@ -192,9 +201,9 @@ private val LocalDensity get() = androidx.compose.ui.platform.LocalDensity
 }
 /** Scrolling page, centred and limited in width on tablets */
 @Composable fun Page(bottom: (@Composable ColumnScope.() -> Unit)? = null, wide: Dp = 640.dp, pull: (() -> Unit)? = null, busy: Boolean = false, content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxSize()) {
-    val body: @Composable () -> Unit = { Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) { Column(Modifier.widthIn(max = wide).fillMaxWidth().padding(horizontal = 20.dp).padding(top = 4.dp, bottom = 26.dp), Arrangement.spacedBy(14.dp), content = content) } }
+    val body: @Composable () -> Unit = { Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) { Column(Modifier.widthIn(max = wide).fillMaxWidth().padding(horizontal = 20.dp).padding(top = 4.dp, bottom = 26.dp + if (bottom == null) endPad() else 0.dp), Arrangement.spacedBy(14.dp), content = content) } }
     if (pull != null) Pull(busy, pull, Modifier.weight(1f)) { body() } else Box(Modifier.weight(1f)) { body() }
-    if (bottom != null) Column(Modifier.fillMaxWidth().background(pal.bg).padding(horizontal = 20.dp, vertical = 12.dp).navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) { Column(Modifier.widthIn(max = wide), content = bottom) }
+    if (bottom != null) Column(Modifier.fillMaxWidth().background(pal.bg).padding(horizontal = 20.dp, vertical = 12.dp).navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) { Column(Modifier.widthIn(max = wide - 40.dp), content = bottom) }
 }
 @Composable fun Pull(busy: Boolean, on: () -> Unit, m: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
     val st = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()

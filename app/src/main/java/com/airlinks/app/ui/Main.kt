@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.airlinks.app.*
 import com.airlinks.app.R
+import androidx.compose.foundation.layout.WindowInsets
 import org.json.JSONObject
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
@@ -55,10 +56,11 @@ val TABS = listOf(Triple("home", "home", "Home"), Triple("customers", "users", "
     val w = LocalConfiguration.current.screenWidthDp; val rail = w >= 600; val two = w >= 900 && vm.tab == "customers"
     val holder = rememberSaveableStateHolder(); val top = vm.stack.lastOrNull()
     BackHandler(top != null || vm.tab != "home") { vm.back() }
-    Row(Modifier.fillMaxSize()) {
+    val nav = !rail && top == null && !WindowInsets.isImeVisible
+    Row(Modifier.fillMaxSize().imePadding()) {
         if (rail) Rail(vm)
-        Column(Modifier.weight(1f)) {
-            Row(Modifier.weight(1f)) {
+        Box(Modifier.weight(1f)) {
+            CompositionLocalProvider(LocalBottom provides if (nav) 84.dp else 0.dp) { Row(Modifier.fillMaxSize()) {
                 if (two) Box(Modifier.weight(.8f)) { holder.SaveableStateProvider("t-customers") { Customers(vm) } }
                 Box(Modifier.weight(1f)) {
                     if (two && top == null) Box(Modifier.fillMaxSize(), Alignment.Center) { Empty("Choose a customer", "The details open here.") }
@@ -71,8 +73,8 @@ val TABS = listOf(Triple("home", "home", "Home"), Triple("customers", "users", "
                         }
                     }
                 }
-            }
-            if (!rail && top == null) Bottom(vm)
+            } }
+            if (nav) Bottom(vm, Modifier.align(Alignment.BottomCenter))
         }
     }
 }
@@ -94,7 +96,7 @@ val TABS = listOf(Triple("home", "home", "Home"), Triple("customers", "users", "
     else -> Home(vm)
 }
 
-@Composable private fun Bottom(vm: Vm) = Box(Modifier.fillMaxWidth()) {
+@Composable private fun Bottom(vm: Vm, m: Modifier) = Box(m.fillMaxWidth()) {
     Box(Modifier.matchParentSize().padding(top = 20.dp).lift(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), 14.dp).clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(pal.card))
     Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 6.dp, end = 6.dp, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
         TABS.forEach { (id, ic, t) ->
@@ -102,7 +104,7 @@ val TABS = listOf(Triple("home", "home", "Home"), Triple("customers", "users", "
             Column(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).clickable(role = Role.Tab) { if (pay) vm.open("collect") else vm.goTab(id) }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 if (pay) Box(Modifier.lift(RoundedCornerShape(21.dp), 9.dp).size(58.dp).clip(RoundedCornerShape(21.dp)).background(pal.hero), Alignment.Center) { Ic(ic, size = 27.dp, tint = Color.White) }
                 else Box(Modifier.size(56.dp, 30.dp).clip(CircleShape).background(if (on) pal.soft else Color.Transparent), Alignment.Center) { Ic(ic, tint = if (on) pal.btx else pal.mut) }
-                Text(t, color = if (on || pay) pal.btx else pal.mut, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1, softWrap = false, lineHeight = 16.sp)
+                Fit(t, 12, 700, if (on || pay) pal.btx else pal.mut)
                 Spacer(Modifier.height(2.dp))
             }
         }
@@ -195,7 +197,7 @@ val TABS = listOf(Triple("home", "home", "Home"), Triple("customers", "users", "
 }
 @Composable fun money(vm: Vm, v: Double) = if (vm.hide) "Rs ••••" else rs(v)
 @Composable fun StaleNote(vm: Vm) { if (vm.error.isNotEmpty()) Notice(if (vm.stale) "${vm.error}. Showing the data from ${at(vm.dash?.at ?: "")}." else vm.error, if (vm.stale) 2 else 3, action = "Retry") { vm.refresh() } else if (vm.dash?.warning?.isNotEmpty() == true) Notice("The network did not answer, so names and expiry dates are from the last check. Balances are correct.", 2) }
-@Composable private fun Quick(ic: String, t: String, tone: Int, m: Modifier, on: () -> Unit) = Column(m.clip(RoundedCornerShape(20.dp)).clickable(role = Role.Button, onClick = on).padding(vertical = 4.dp), Arrangement.spacedBy(7.dp), Alignment.CenterHorizontally) { Badge(icon = ic, tone = tone, size = 56.dp); T(t, size = 13, w = 700, max = 2, align = TextAlign.Center) }
+@Composable private fun Quick(ic: String, t: String, tone: Int, m: Modifier, on: () -> Unit) = Column(m.clip(RoundedCornerShape(20.dp)).clickable(role = Role.Button, onClick = on).padding(vertical = 4.dp), Arrangement.spacedBy(7.dp), Alignment.CenterHorizontally) { Badge(icon = ic, tone = tone, size = 56.dp); Fit(t, 13, 700, pal.ink) }
 
 @Composable private fun Hero(d: Dash, r: Router?) {
     val off = r?.state == "off"; val all = d.active.size; val s = RoundedCornerShape(28.dp)
