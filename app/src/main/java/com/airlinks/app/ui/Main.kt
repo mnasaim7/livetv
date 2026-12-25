@@ -23,6 +23,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.airlinks.app.*
+import com.airlinks.app.R
 import org.json.JSONObject
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
