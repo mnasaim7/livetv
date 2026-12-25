@@ -6,6 +6,9 @@ sh = lambda c: adb('shell', c)
 def ui():
     for _ in range(4):
         sh('uiautomator dump /sdcard/u.xml'); x = sh('cat /sdcard/u.xml')
+        if "isn't responding" in x or 'isn&apos;t responding' in x:
+            m = re.search(r'text="Wait"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x)
+            if m: a = list(map(int, m.groups())); sh('input tap %d %d' % ((a[0] + a[2]) // 2, (a[1] + a[3]) // 2)); time.sleep(2); continue
         if '<node' in x: return x
         time.sleep(1)
     return ''
@@ -36,6 +39,7 @@ def alive(n):
     if not sh('pidof ' + P).strip(): bad.append('app closed at ' + n); print(sh('logcat -d -b crash | tail -60'))
 def go(s, theme='light', wait=2.0): sh("am start -n %s --es go 's:%s' --es theme %s" % (A, s, theme)); time.sleep(wait)
 get = lambda p: json.load(urllib.request.urlopen('http://127.0.0.1:8099' + p))
+sh('settings put global hide_error_dialogs 1'); sh('am force-stop com.google.android.apps.nexuslauncher'); time.sleep(20); sh('input keyevent 3')
 print(adb('install', '-r', '-g', sys.argv[1])); sh('settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0'); sh('settings put secure show_ime_with_hard_keyboard 0')
 sh('wm size 1080x2340; wm density 420'); sh('logcat -c'); print(sh('am start -W -n ' + A)); time.sleep(4); shot('01_login')
 fill(0, 'mnasaim'); fill(1, 'wrong'); shot('02_keyboard'); sh('input keyevent 111'); time.sleep(1); tap('Log in', 3); shot('02_login_wrong')
