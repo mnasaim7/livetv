@@ -34,6 +34,12 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: apk, path: out, retention-days: 5 }
 
+      - name: The live server answers the app (no sign-in, nothing is changed)
+        continue-on-error: true
+        run: |
+          curl -s -m 30 -w '\nLIVE %{http_code} %{content_type}\n' -A 'AirlinksApp/1.0 (Android)' -H 'Accept: application/json' -H 'X-Requested-With: airlinks' 'https://airlinksnetwork.com/billing/api.php?action=me' | head -c 400
+          curl -s -m 30 -o /dev/null -w '\nPORTAL %{http_code}\n' https://airlinknetwork.zima.cloud/
+
   test:
     needs: build
     runs-on: ubuntu-latest

@@ -68,7 +68,7 @@ val Manrope = FontFamily(Font(R.font.manrope_500, FontWeight.Medium), Font(R.fon
 @Composable fun Fit(s: String, size: Int, w: Int, color: Color, m: Modifier = Modifier, min: Float = 9f) {
     val d = LocalDensity.current; val wd = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
     var k by remember(s, d.fontScale, wd) { mutableFloatStateOf(size.toFloat()) }
-    Text(s, m, color, k.sp, fontWeight = FontWeight(w), lineHeight = (k * 1.35f).sp, maxLines = 1, softWrap = false, onTextLayout = { if (it.hasVisualOverflow && k * d.fontScale > min) k -= .5f })
+    Text(s, m.padding(horizontal = 3.dp), color, k.sp, fontWeight = FontWeight(w), lineHeight = (k * 1.35f).sp, maxLines = 1, softWrap = false, onTextLayout = { if (it.hasVisualOverflow && k * d.fontScale > min) k -= .5f })
 }
 /** Height of the bottom menu, so that lists can scroll behind it and still end above it */
 val LocalBottom = compositionLocalOf { 0.dp }

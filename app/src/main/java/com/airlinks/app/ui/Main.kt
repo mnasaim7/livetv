@@ -101,7 +101,7 @@ val TABS = listOf(Triple("home", "home", "Home"), Triple("customers", "users", "
     Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 6.dp, end = 6.dp, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
         TABS.forEach { (id, ic, t) ->
             val on = vm.tab == id; val pay = id == "collect"
-            Column(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).clickable(role = Role.Tab) { if (pay) vm.open("collect") else vm.goTab(id) }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Tab) { if (pay) vm.open("collect") else vm.goTab(id) }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 if (pay) Box(Modifier.lift(RoundedCornerShape(21.dp), 9.dp).size(58.dp).clip(RoundedCornerShape(21.dp)).background(pal.hero), Alignment.Center) { Ic(ic, size = 27.dp, tint = Color.White) }
                 else Box(Modifier.size(56.dp, 30.dp).clip(CircleShape).background(if (on) pal.soft else Color.Transparent), Alignment.Center) { Ic(ic, tint = if (on) pal.btx else pal.mut) }
                 Fit(t, 12, 700, if (on || pay) pal.btx else pal.mut)
@@ -197,7 +197,7 @@ val TABS = listOf(Triple("home", "home", "Home"), Triple("customers", "users", "
 }
 @Composable fun money(vm: Vm, v: Double) = if (vm.hide) "Rs ••••" else rs(v)
 @Composable fun StaleNote(vm: Vm) { if (vm.error.isNotEmpty()) Notice(if (vm.stale) "${vm.error}. Showing the data from ${at(vm.dash?.at ?: "")}." else vm.error, if (vm.stale) 2 else 3, action = "Retry") { vm.refresh() } else if (vm.dash?.warning?.isNotEmpty() == true) Notice("The network did not answer, so names and expiry dates are from the last check. Balances are correct.", 2) }
-@Composable private fun Quick(ic: String, t: String, tone: Int, m: Modifier, on: () -> Unit) = Column(m.clip(RoundedCornerShape(20.dp)).clickable(role = Role.Button, onClick = on).padding(vertical = 4.dp), Arrangement.spacedBy(7.dp), Alignment.CenterHorizontally) { Badge(icon = ic, tone = tone, size = 56.dp); Fit(t, 13, 700, pal.ink) }
+@Composable private fun Quick(ic: String, t: String, tone: Int, m: Modifier, on: () -> Unit) = Column(m.clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = on).padding(vertical = 4.dp), Arrangement.spacedBy(7.dp), Alignment.CenterHorizontally) { Badge(icon = ic, tone = tone, size = 56.dp); Fit(t, 13, 700, pal.ink) }
 
 @Composable private fun Hero(d: Dash, r: Router?) {
     val off = r?.state == "off"; val all = d.active.size; val s = RoundedCornerShape(28.dp)

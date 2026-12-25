@@ -103,7 +103,7 @@ fun reminder(c: Customer) = buildString {
     if (c.arrears > 0) { val n = c.months - if (c.current > 0) 1 else 0; append("\nThis month: ${rs(c.current)}\nPrevious unpaid (${plural(n, "month")}): ${rs(c.arrears)}") }
     append("\n*Total due: ${rs(c.total)}*\n\nPlease clear your dues to avoid service interruption. Thank you.")
 }
-@Composable private fun Act(ic: String, t: String, tone: Int, m: Modifier, on: () -> Unit) = Column(m.clip(RoundedCornerShape(20.dp)).clickable(role = Role.Button, onClick = on).padding(vertical = 3.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) { Badge(icon = ic, tone = tone, size = 54.dp); Fit(t, 13, 700, pal.ink) }
+@Composable private fun Act(ic: String, t: String, tone: Int, m: Modifier, on: () -> Unit) = Column(m.clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = on).padding(vertical = 3.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) { Badge(icon = ic, tone = tone, size = 54.dp); Fit(t, 13, 700, pal.ink) }
 
 @Composable fun Profile(vm: Vm, ppp: String) {
     val c = vm.customer(ppp); val me = vm.me ?: return; val x = LocalContext.current; val d = vm.detail(ppp)
