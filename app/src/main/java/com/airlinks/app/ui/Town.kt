@@ -37,7 +37,7 @@ private val Lamp = Color(0xFFFFC861); private val Pane = Color(0xFFBBD5FF); priv
     Canvas(Modifier.fillMaxSize().graphicsLayer()) { scale(density, Offset.Zero) { town(size.width / density, size.height / density, size.height / density * base, big, px, clear) } }
     val t = rememberInfiniteTransition(label = "s"); val v by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1500, easing = LinearEasing)), label = "v")
     Canvas(Modifier.fillMaxSize()) { scale(density, Offset.Zero) {
-        val k = (big / .86f).coerceIn(.6f, 1.2f); val c = Offset(size.width / density * px, top(size.height / density) - 22 * k)
+        val k = (big / .86f).coerceIn(.6f, 1.2f).let { if (size.height / density < 700 && base > .8f) min(it, .85f) else it }; val c = Offset(size.width / density * px, top(size.height / density) - 22 * k)
         for (i in 0..2) { val r = (16 + 13 * i) * k; val x = ((v - i * .13f + 1f) % 1f); val a = .35f + .65f * (1f - min(1f, kotlin.math.abs(x - .35f) / .35f))
             for (s in listOf(-48f, 132f)) drawArc(Color.White.copy(alpha = a), s, 96f, false, Offset(c.x - r, c.y - r), Size(r * 2, r * 2), style = Stroke(3.6f * k, cap = StrokeCap.Round)) }
         drawCircle(Lamp, 4.6f * k, c)
@@ -61,7 +61,7 @@ private fun DrawScope.town(w: Float, h: Float, base: Float, big: Float, px: Floa
         }
     }
     row(base - 16, 38f, 74f, Far, Color(0xFF8FB6FF), .28f, false)
-    val tx = w * px; val top = base - 182 * big; val end = base + 8; val n = 9; val k = (big / .86f).coerceIn(.6f, 1.2f)
+    val tx = w * px; val top = base - 182 * big; val end = base + 8; val n = 9; val k = (big / .86f).coerceIn(.6f, 1.2f).let { if (h < 700 && base / h > .8f) min(it, .85f) else it }
     val L = List(n + 1) { i -> val a = i / n.toFloat(); (3 + (25 * big - 3) * a.pow(1.25f)) to (top + (end - top) * a) }
     for (sg in listOf(-1f, 1f)) listOf(70f to 8f, 130f to 8f, 205f to 4f).forEach { (dx, dy) ->      // cables to the houses
         val ex = tx + sg * dx * big; val ey = base + dy * big
@@ -79,9 +79,9 @@ private fun DrawScope.town(w: Float, h: Float, base: Float, big: Float, px: Floa
 /** First screen after the app opens: the town, our name and what is being loaded */
 @Composable fun Opening(text: String, m: Modifier = Modifier) = BoxWithConstraints(m.fillMaxSize().background(Night)) {
     val w = maxWidth.value; val h = maxHeight.value; val wide = w > h * 1.15f
-    val big = if (wide) (h / 844 * 2f).coerceIn(.7f, 1.9f) else min(h / 844, w / 300).coerceIn(.55f, 1.7f) * 1.45f; val lw = (if (wide) w * .38f else w * .7f).coerceAtMost(420f)
+    val big = if (wide) (h / 844 * 2f).coerceIn(.7f, 1.9f) else min(h / 844, w / 300).coerceIn(.45f, 1.7f) * if (h < 480) 1.05f else if (h < 700) 1.22f else 1.45f; val lw = (if (wide) w * .38f else if (h < 480) w * .56f else w * .7f).coerceAtMost(420f)
     Town(Modifier.fillMaxSize(), .848f, big, if (wide) .76f else .5f, if (wide) .2f..(.6f) else .14f..(.42f))
-    Column(Modifier.width(if (wide) (w * .56f).dp else maxWidth).padding(top = (h * if (wide) .22f else .166f).dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.width(if (wide) (w * .56f).dp else maxWidth).padding(top = (h * if (wide) .22f else if (h < 700) .13f else .166f).dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Image(painterResource(R.drawable.logo), "Airlink Network", Modifier.width(lw.dp))
         if (text.isNotEmpty()) {
             Spacer(Modifier.height((h * .066f).coerceIn(18f, 70f).dp))
