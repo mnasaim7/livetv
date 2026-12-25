@@ -138,11 +138,16 @@ private fun hour(t: LocalDateTime) = t.format(HOUR).lowercase()
         DatePickerDialog({ cal = false }, { TextButton({ st.selectedDateMillis?.let { from = LocalDate.ofEpochDay(it / 86400000L).toString() }; cal = false }) { T("Show this day", w = 800, color = pal.btx) } }, colors = DatePickerDefaults.colors(containerColor = pal.card)) { DatePicker(st, colors = DatePickerDefaults.colors(containerColor = pal.card)) } }
 }
 @Composable private fun Leg(c: Color, s: String) = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) { Box(Modifier.size(9.dp).clip(CircleShape).background(c)); Sub(s, max = 1) }
+private fun androidx.compose.ui.input.pointer.PointerInputScope.slotAt(x: Float, n: Int): Int {
+    val a = 52.dp.toPx()
+    val w = size.width - a - 4.dp.toPx()
+    return ((x - a) / w * n).toInt().coerceIn(0, n - 1)
+}
 @Composable private fun Bars(l: List<Use>, sel: Int, label: (LocalDateTime, Int) -> String, on: (Int) -> Unit) {
     val tm = rememberTextMeasurer(); val p = pal; val bars = l.size <= 62; val max = (l.maxOf { if (bars) it.all else maxOf(it.up, it.down) } * 1.08).coerceAtLeast(1.0); val pick by rememberUpdatedState(on)
     Canvas(Modifier.fillMaxWidth().height(200.dp).semantics { contentDescription = "Data usage graph" }
-        .pointerInput(l) { val a = 52.dp.toPx(); fun at(x: Float) = ((x - a) / (size.width - a - 4.dp.toPx()) * l.size).toInt().coerceIn(0, l.lastIndex); detectTapGestures { pick(at(it.x)) } }
-        .pointerInput(l) { val a = 52.dp.toPx(); fun at(x: Float) = ((x - a) / (size.width - a - 4.dp.toPx()) * l.size).toInt().coerceIn(0, l.lastIndex); detectHorizontalDragGestures { ch, _ -> pick(at(ch.position.x)) } }) {
+        .pointerInput(l) { detectTapGestures { pick(slotAt(it.x, l.size)) } }
+        .pointerInput(l) { detectHorizontalDragGestures { ch, _ -> pick(slotAt(ch.position.x, l.size)) } }) {
         val a = 52.dp.toPx(); val r = size.width - 4.dp.toPx(); val t = 8.dp.toPx(); val b = size.height - 24.dp.toPx(); val slot = (r - a) / l.size
         val st = TextStyle(fontFamily = Manrope, fontSize = 11.5.sp, color = p.mut, fontWeight = FontWeight.Medium)
         for (i in 0..2) { val y = b - (b - t) * i / 2; drawLine(p.line, Offset(a, y), Offset(r, y)); val m = tm.measure(bytes(max * i / 2), st, softWrap = false); drawText(m, topLeft = Offset((a - 6.dp.toPx() - m.size.width).coerceAtLeast(0f), y - m.size.height / 2f)) }
