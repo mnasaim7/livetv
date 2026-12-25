@@ -54,9 +54,13 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: |
             (python3 ci/mock.py > mock.log 2>&1 &) ; sleep 2 ; python3 ci/shots.py out/qa.apk
-      - uses: actions/upload-artifact@v4
+      - name: Keep the pictures and the test build in the "airlinks-test" pre-release
         if: always()
-        with: { name: shots, path: shots, retention-days: 5 }
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          sudo apt-get install -y -q imagemagick >/dev/null; mogrify -resize '1100x1100>' shots/*.png; zip -q -r shots.zip shots; mv out/app-release*.apk out/release.apk
+          gh release view airlinks-test >/dev/null 2>&1 || gh release create airlinks-test --target airlinks-app -t "Airlinks test files" -n "Automatic test results. Not for use." --prerelease --latest=false
+          gh release upload airlinks-test shots.zip out/release.apk out/apksigner.jar --clobber
 
   release:
     needs: test
