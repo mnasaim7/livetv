@@ -9,6 +9,7 @@ LOC = [('Noul Hithar', 'noul-'), ('Jora Basti', 'jora-'), ('Hari Ke Noul', 'hkn-
 A = 'Usman Bilal Irfan Kashif Naeem Tahir Riasat Buta Waqas Hamza Adnan Farhan Sajid Imran Rizwan Zahid Asif Nadeem Akram Salman'.split(); B = 'Sample Test Demo Example Trial'.split()
 PERMS = {'pay': 'Record payments', 'discount': 'Give discounts', 'extra': 'Add extra charges / extend service', 'edit_payment': 'Edit or delete payments', 'renew': 'Renew connections', 'renew_reverse': 'Undo a renewal', 'block': 'Block / unblock connections', 'add_customer': 'Add new customers', 'edit_customer': 'Edit customers (name, PPP, package)', 'reset_mac': 'Reset MAC address', 'devices': 'Open customer ONU / router pages', 'discontinue': 'Discontinue / reactivate', 'see_amounts': 'See totals (collections, pending)', 'collections': 'Collections page and reports', 'export': 'Export to Excel/CSV', 'staff_cash': 'Receive cash from staff', 'users': 'Manage staff accounts'}
 SESS, POSTS, rows, onus = set(), [], [], []
+NET = dict(state='on', down=None, ev=[], live=True)
 def build():
     now = NOW(); mac = lambda i, j: 'B4:54:59:%02X:%02X:%02X' % (i // 256, i % 256, j)
     for i in range(205):
@@ -19,7 +20,7 @@ def build():
         rows.append(dict(ppp=ppp, name=n, phone='+92300%07d' % (i * 7919 % 10**7) if i != 9 else '', package='%d Mbps' % (3 + i % 6), expiry=due.strftime('%Y-%m-%d'), loc=l, in_panel=True, acct='active' if i < 199 else 'discontinued', disc_at=F(now) if i >= 199 else None, disc_by='ali', disc_reason='Moved house', fu_note='Will pay after salary' if i == 5 else '', fu_date=now.strftime('%Y-%m-%d') if i == 5 else None, fu_by='ali', last_by='ali', pays=pays, online=online or i == 4, zstate=st, zdays=5, zblocked=i == 50, uptime='3d 4h', created='2025-04-06T11:28:29.000Z', mac=mac(i, 2), onu_mac=mac(i, 1), use_day='1.2 GB', use_month='61 GB', bill_sms=i % 7 != 0, price=price, status='paid' if months == 0 else 'unpaid', current_due=price, current_balance=price if months else 0, current_paid=0, carry_forward=price * max(0, months - 1), grand_total=tot, frozen_balance=price, months_pending=months, oldest_unpaid='', advance=0, last_paid_at=F(now - D.timedelta(days=20)), last_paid_amount=price, start_month='2026-03', cycle_day=due.day, cycle_from=start.strftime('%Y-%m-%d'), cycle_to=due.strftime('%Y-%m-%d'), oldest_from='', days_overdue=0, bills=[[(start - D.timedelta(days=30 * k)).strftime('%Y-%m-%d'), (due - D.timedelta(days=30 * k)).strftime('%Y-%m-%d'), price] for k in range(months)]))
         pon = 1 + i % 4; cut = pon == 4 and i % 3 == 1
         onus.append(dict(mac=mac(i, 1), pon=pon, onu=1 + i // 4, online=online and not cut, rx=[-19.4, -21.3, -23.8, -25.6, -21.9, -20.2][i % 6] if i % 37 != 4 else -28.6, tx=2.1, temp=38.2, signal_at=F(now), distance=400 + i * 13, ports='', on_since=F(now - D.timedelta(hours=30)), off_since=F(now - D.timedelta(hours=1, minutes=10 + i % 3)) if cut else F(now - D.timedelta(hours=5 + i)), ppp=ppp if i % 20 != 19 else None, manual=False, seen_at=F(now)))
-build()
+build(); EV0 = [dict(down_at=F(NOW() - D.timedelta(hours=14, minutes=14)), up_at=F(NOW() - D.timedelta(hours=14)))]
 def ledger(ppp):
     r = next(x for x in rows if x['ppp'] == ppp); now = NOW()
     tx = [dict(id=k + 1, billing_month='2026-12', price=r['price'], discount=100 if k == 2 else 0, paid_amount=r['price'], outstanding=0, extended=False, comment='JazzCash' if k % 2 else '', submitted_by='ali', edited_by='', date=F(now - D.timedelta(days=30 * k + 20)), archived=False) for k in range(8)]
@@ -43,8 +44,8 @@ def answer(a, q, b):
     now = NOW(); ppp = (q.get('ppp') or [''])[0] or b.get('ppp', '')
     user = dict(username='mnasaim', name='Administrator', role='superadmin', locations=['all'], perms={k: True for k in PERMS})
     if a == 'me': return dict(user=user, locations=[l for l, _ in LOC], perm_list=PERMS)
-    if a == 'dashboard': return dict(month=now.strftime('%Y-%m'), today=now.strftime('%Y-%m-%d'), generated_at=F(now), warning='', rows=rows, trend=[], users=[user, dict(username='ali', name='Ali'), dict(username='sajid', name='Sajid')], net_live=True)
-    if a == 'router': return dict(state='on', age=24, seen_at=F(now), since=F(now), fast=True, name='main', uptime='3w2d04:05:06', cpu='7', version='7', connected=183, events=[dict(down_at=F(now - D.timedelta(hours=14, minutes=14)), up_at=F(now - D.timedelta(hours=14)))])
+    if a == 'dashboard': return dict(month=now.strftime('%Y-%m'), today=now.strftime('%Y-%m-%d'), generated_at=F(now), warning='', rows=rows, trend=[], users=[user, dict(username='ali', name='Ali'), dict(username='sajid', name='Sajid')], net_live=NET['live'])
+    if a == 'router': return dict(state=NET['state'], age=24, seen_at=F(NET['down'] or now), since=F(now), fast=True, name='main', uptime='3w2d04:05:06', cpu='7', version='7', connected=183, events=NET['ev'] + EV0)
     if a == 'onus': return dict(onus=onus, at=F(now - D.timedelta(minutes=2)), stale=False)
     if a == 'onu': h, o = hist(); return dict(onu=dict(next((x for x in onus if x['ppp'] == ppp), onus[0]), rx=-30.9), hist=h, off=o, at=F(now), stale=False)
     if a == 'netinfo': r = next(x for x in rows if x['ppp'] == ppp); return dict(live=True, found=True, info=dict(online=r['online'], zstate=r['zstate'], blocked=False, uptime='24m 18s', plan='8 Mbps', plan_id='p1', ip='10.5.5.52', mac=r['mac'], disconnected_at='2026-12-24T18:42:28.000Z', q=dict(day_total=1.2e9, month_total=61.4e9)), usage=dict(period=ser(now - D.timedelta(days=22), 23, 1440, 2.6e9, '%Y-%m-%d 00:00:00'), today=ser(now.replace(hour=0, minute=0), max(70, now.hour * 12), 5, 9e6), live=ser(now - D.timedelta(minutes=15), 15, 1, 2e6)))
@@ -69,6 +70,15 @@ class H(BaseHTTPRequestHandler):
         self.end_headers(); self.wfile.write(d)
     def do_GET(self):
         u = urlparse(self.path); q = parse_qs(u.query)
+        if u.path == '/set':
+            if 'router' in q:
+                NET['state'] = q['router'][0]
+                if NET['state'] == 'off': NET['down'] = NOW() - D.timedelta(minutes=4)
+                elif NET['down']: NET['ev'].insert(0, dict(down_at=F(NET['down']), up_at=F(NOW()))); NET['down'] = None
+            if 'live' in q: NET['live'] = q['live'][0] == '1'
+            for p in q.get('susp', []): next(x for x in rows if x['ppp'] == p)['zstate'] = 'suspended'
+            for p in q.get('open', []): next(x for x in rows if x['ppp'] == p)['zstate'] = 'active'
+            return self.out(200, dict(ok=1))
         if u.path == '/portal': return self.out(200, b'<meta name=viewport content="width=device-width"><body style="font-family:sans-serif;margin:40px"><h2>Portal test page</h2><input placeholder="Username"><p><button>Log in</button>', 'text/html')
         if u.path == '/update/version.json':
             import hashlib; b = open('out/qa-next.apk', 'rb').read(); return self.out(200, dict(code=9001, name='1.0.9001', size=len(b), sha256=hashlib.sha256(b).hexdigest(), notes=['Data usage graph for every customer', 'Update the app from inside the app']))

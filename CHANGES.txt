@@ -1,3 +1,3 @@
-New opening screen and login screen
-Open ONU works again
-Open the OLT from the Network tab
+PPP username on every ONU
+A notification for every customer who is suspended
+Notifications when the router goes offline and when it is back online

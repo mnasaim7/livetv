@@ -1,79 +1,145 @@
 package com.airlinks.app
 
 import android.Manifest
+import android.app.AlarmManager
 import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.work.*
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONArray
 import org.json.JSONObject
+import java.time.LocalDateTime
+import java.time.ZonedDateTime
 import java.util.concurrent.TimeUnit
 
-/** Every 15 minutes, also when the app is closed: router, line cuts, signal drops, payments and today's expiries. */
+/**
+ * Alerts, also when the app is closed. The router is checked about every 5 minutes; customers, ONUs and payments every 15.
+ * The open app hands its own fresh numbers to onRouter and onDash, so nothing is told twice.
+ */
 class Watch(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
-    override suspend fun doWork(): Result {
-        if (Store.user.isEmpty()) return Result.success()
-        try {
-            if (Store.notify("router")) runCatching { Router(Api.call("router")) }.getOrNull()?.let { r ->
-                val was = Store.mark("router")
-                if (r.state == "off" && was != "off") say(1, "network", "Router is offline", time(r.seen)?.let { "No signal since ${at(it)}." } ?: "No signal from the main router.", "network")
-                if (r.state == "on" && was == "off") say(1, "network", "Router is back online", r.events.firstOrNull()?.let { (a, b) -> val x = time(a); val y = time(b); if (x != null && y != null) "It was offline for ${dur(x, y)}." else null } ?: "The internet is working again.", "network")
-                if (r.state == "on" || r.state == "off") Store.setMark("router", r.state)
-            }
+    override suspend fun doWork(): Result { runCatching { check(applicationContext, true) }; alarm(applicationContext); return Result.success() }
+
+    companion object {
+        private val one = Mutex()
+        private val EVERY = if (BuildConfig.QA) 60_000L else 5 * 60_000L
+
+        suspend fun check(c: Context, all: Boolean) = one.withLock {
+            if (Store.user.isEmpty()) return@withLock
+            runCatching { Router(Api.call("router")) }.getOrNull()?.let { onRouter(c, it) }
+            val now = System.currentTimeMillis(); val last = Store.mark("full").toLongOrNull() ?: 0
+            if (!BuildConfig.QA && now - last in 0..(if (all) 4 else 14) * 60_000L) return@withLock
+            Store.setMark("full", "$now")
             val me = Store.readData("me")?.let { runCatching { Me(JSONObject(it)) }.getOrNull() }
             if (me?.can("devices") == true && (Store.notify("cut") || Store.notify("signal"))) runCatching { Api.call("onus").list("onus").map { Onu(it) } }.getOrNull()?.let { l ->
                 if (Store.notify("cut")) cuts(l, 2).forEach {
-                    val k = "${it.pon}@${it.at.toLocalDate()} ${it.at.hour}"
-                    if (Store.mark("cut${it.pon}") != k) { Store.setMark("cut${it.pon}", k); say(10 + it.pon, "network", "${it.count} ONUs offline on PON ${it.pon}", "They went off together at ${clock(it.at)}. Check the line and the power there.", "network") }
-                }
-                val old = runCatching { JSONObject(Store.readData("rx") ?: "{}") }.getOrDefault(JSONObject()); val new = JSONObject()
-                val fell = l.filter { it.online && it.rx != null && it.ppp.isNotEmpty() }.filter { o ->
-                    val b = old.optDouble(o.mac); val drop = !b.isNaN() && b - o.rx!! >= 3 && o.rx < -25
-                    new.put(o.mac, if (!b.isNaN() && !drop && b > o.rx!!) b - 0.05 else o.rx); drop
-                }
-                old.keys().forEach { if (!new.has(it)) new.put(it, old.optDouble(it)) }
-                Store.saveData("rx", new.toString())
-                if (Store.notify("signal")) fell.take(3).forEach { say(it.mac.hashCode(), "network", "Signal dropped to ${db(it.rx!!)} dBm", "${it.ppp}, PON ${it.pon} / ${it.no}. Check the fibre and connectors.", "c:" + it.ppp) }
+                val k = "${it.pon}@${it.at.toLocalDate()} ${it.at.hour}"
+                if (Store.mark("cut${it.pon}") != k) { Store.setMark("cut${it.pon}", k); say(c, 10 + it.pon, "network", "${it.count} ONUs offline on PON ${it.pon}", "They went off together at ${clock(it.at)}. Check the line and the power there.", "network") }
             }
-            runCatching { Updater.fetch() }.getOrNull()?.let { if (Store.mark("version") != "${it.code}") { Store.setMark("version", "${it.code}"); say(4, "billing", "New app version ${it.name}", "Open Airlinks to download and install it.", "update") } }
+            val old = runCatching { JSONObject(Store.readData("rx") ?: "{}") }.getOrDefault(JSONObject()); val new = JSONObject()
+            val fell = l.filter { it.online && it.rx != null && it.ppp.isNotEmpty() }.filter { o ->
+                val b = old.optDouble(o.mac); val drop = !b.isNaN() && b - o.rx!! >= 3 && o.rx < -25
+                new.put(o.mac, if (!b.isNaN() && !drop && b > o.rx!!) b - 0.05 else o.rx); drop
+            }
+            old.keys().forEach { if (!new.has(it)) new.put(it, old.optDouble(it)) }
+            Store.saveData("rx", new.toString())
+            if (Store.notify("signal")) fell.take(3).forEach { say(c, it.mac.hashCode(), "network", "Signal dropped to ${db(it.rx!!)} dBm", "${it.ppp}, PON ${it.pon} / ${it.no}. Check the fibre and connectors.", "c:" + it.ppp) }
+        }
+            runCatching { Updater.fetch() }.getOrNull()?.let { if (Store.mark("version") != "${it.code}") { Store.setMark("version", "${it.code}"); say(c, 4, "billing", "New app version ${it.name}", "Open Airlinks to download and install it.", "update") } }
+            runCatching { Dash(Api.call("dashboard")) }.getOrNull()?.let { onDash(c, it, me) }
+        }
+
+        @Synchronized fun onRouter(c: Context, r: Router) {
+            if (Store.user.isEmpty() || r.state != "on" && r.state != "off") return
+            val was = Store.mark("router"); val old = Store.mark("rup"); val (dn, up) = r.events.firstOrNull() ?: ("" to ""); val a = time(dn); val b = time(up)
+            val again = old.isNotEmpty() && up.isNotEmpty() && up != old                                  // an outage has ended since the last look
+            if (Store.notify("router")) {
+                if (r.state == "off" && (was != "off" || again)) say(c, 1, "network", "Router is offline", time(r.seen)?.let { "No signal since ${at(it)}." } ?: "No signal from the main router.", "network")
+                if (r.state == "on" && (was == "off" || was == "on" && again)) {
+                    if (was == "on" && a != null) say(c, 1, "network", "Router went offline", "The signal stopped on ${at(a)}.", "network", a)
+                    say(c, 5, "network", "Router is back online", if (again && a != null && b != null) "It was offline for ${dur(a, b)}, ${span(a, b)}." else "The internet is working again.", "network")
+                }
+            }
+            Store.setMark("router", r.state); Store.setMark("rup", up.ifEmpty { "-" })
+        }
+
+        @Synchronized fun onDash(c: Context, d: Dash, me: Me?) {
+            if (Store.user.isEmpty()) return
+            suspended(c, d)
             val today = todayPk().toString()
-            val expire = Store.notify("expiry") && Store.mark("expiry") != today && nowPk().hour >= 9
-            val pays = Store.notify("pay") && me?.can("collections") == true
-            if (expire || pays) runCatching { Dash(Api.call("dashboard")) }.getOrNull()?.let { d ->
-                if (expire) {
-                    Store.setMark("expiry", today)
-                    val e = d.active.filter { it.owes && it.daysLeft == 0L }
-                    if (e.isNotEmpty()) say(2, "billing", plural(e.size, "unpaid connection") + (if (e.size == 1) " expires" else " expire") + " today", e.take(4).joinToString { it.name }, "due")
-                }
-                if (pays) {
-                    val last = Store.mark("pay").toIntOrNull(); val top = d.got.maxOfOrNull { it.p.id } ?: 0
-                    if (last != null) d.got.filter { it.p.id > last && it.p.by != Store.user }.sortedBy { it.p.id }.takeLast(5).forEach { say(100000 + it.p.id, "billing", "${rs(it.p.amt)} received", "${it.c.name} paid. Taken by ${d.userName(it.p.by)}.", "c:" + it.c.ppp) }
-                    if (top > (last ?: 0)) Store.setMark("pay", "$top")
-                }
+            if (Store.notify("expiry") && Store.mark("expiry") != today && nowPk().hour >= 9) {
+                Store.setMark("expiry", today)
+                val e = d.active.filter { it.owes && it.daysLeft == 0L }
+                if (e.isNotEmpty()) say(c, 2, "billing", plural(e.size, "unpaid connection") + (if (e.size == 1) " expires" else " expire") + " today", e.take(4).joinToString { it.name }, "due")
             }
-        } catch (e: Exception) { return Result.success() }
-        return Result.success()
-    }
+            if (Store.notify("pay") && me?.can("collections") == true) {
+                val last = Store.mark("pay").toIntOrNull(); val top = d.got.maxOfOrNull { it.p.id } ?: 0
+                if (last != null) d.got.filter { it.p.id > last && it.p.by != Store.user }.sortedBy { it.p.id }.takeLast(5).forEach { say(c, 100000 + it.p.id, "billing", "${rs(it.p.amt)} received", "${it.c.name} paid. Taken by ${d.userName(it.p.by)}.", "c:" + it.c.ppp) }
+                if (last == null || top > last) Store.setMark("pay", "$top")
+            }
+        }
 
-    private fun say(id: Int, ch: String, title: String, text: String, go: String) {
-        val c = applicationContext
-        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(c, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
-        val i = PendingIntent.getActivity(c, id, Intent(c, MainActivity::class.java).putExtra("go", go).setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val n = NotificationCompat.Builder(c, ch).setSmallIcon(R.drawable.ic_stat).setColor(0xFF1557E0.toInt()).setContentTitle(title).setContentText(text)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(text)).setAutoCancel(true).setContentIntent(i)
-            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPriority(if (ch == "network") NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT).build()
-        NotificationManagerCompat.from(c).notify(id, n)
-    }
+        /** One notification for every customer whose internet was closed since the last look */
+        private fun suspended(c: Context, d: Dash) {
+            if (!d.live) return                                                                             // the network did not answer: nothing is known
+            val old = Store.readData("susp")?.let { runCatching { JSONObject(it) }.getOrNull() }; val new = JSONObject(); val fresh = ArrayList<Customer>()
+            d.active.forEach { x -> val k = x.ppp.lowercase()
+                if (x.state.isEmpty()) { if (old?.has(k) == true) new.put(k, 1) }
+                else if (x.suspended || x.blocked) { new.put(k, 1); if (old != null && !old.has(k)) fresh += x }
+                else if (old?.has(k) == true) NotificationManagerCompat.from(c).cancel(k, SUSP) }
+            Store.saveData("susp", new.toString())
+            if (fresh.isEmpty()) return
+            val now = nowPk(); val log = JSONArray()
+            fresh.forEach { log.put(JSONObject().put("ppp", it.ppp).put("name", it.name).put("text", why(it)).put("blocked", it.blocked).put("at", now.toString())) }
+            suspLog().filter { (time(it.str("at")) ?: now).isAfter(now.minusDays(2)) }.take(400).forEach { log.put(it) }
+            Store.saveData("susplog", log.toString())
+            if (!Store.notify("susp")) return
+            fresh.take(22).forEach { say(c, SUSP, "customers", title(it.name, it.blocked), why(it), "c:" + it.ppp, tag = it.ppp.lowercase(), group = "susp") }      // a phone shows about 25 of one app; the summary and the app list name the rest
+            if (fresh.size > 1) say(c, SUSP + 1, "customers", plural(fresh.size, "customer") + " suspended", fresh.joinToString("\n") { "${it.name}, ${it.ppp}" }, "susp", group = "susp", summary = true)
+        }
+        private const val SUSP = 7
+        fun title(name: String, blocked: Boolean) = name + if (blocked) " is blocked" else " is suspended"
+        private fun why(x: Customer) = x.ppp + (if (x.blocked) "" else x.daysLeft?.takeIf { it <= 0 }?.let { "\nPackage ended ${dShort(x.due)}" } ?: "") + if (x.owes) "\n${rs(x.total)} pending" else ""
+        fun suspLog(): List<JSONObject> = Store.readData("susplog")?.let { runCatching { JSONArray(it).objs() }.getOrNull() } ?: emptyList()
 
-    companion object {
+        private fun say(c: Context, id: Int, ch: String, title: String, text: String, go: String, at: LocalDateTime? = null, tag: String? = null, group: String? = null, summary: Boolean = false) {
+            if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(c, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+            val i = PendingIntent.getActivity(c, if (tag != null) tag.hashCode() else id, Intent(c, MainActivity::class.java).putExtra("go", go).setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            val n = NotificationCompat.Builder(c, ch).setSmallIcon(R.drawable.ic_stat).setColor(0xFF1557E0.toInt()).setContentTitle(title).setContentText(text.replace("\n", ", "))
+                .setStyle(if (summary) NotificationCompat.InboxStyle().also { s -> text.split("\n").take(6).forEach { l -> s.addLine(l) } } else NotificationCompat.BigTextStyle().bigText(text)).setAutoCancel(true).setContentIntent(i).setShowWhen(true)
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPriority(if (ch == "billing") NotificationCompat.PRIORITY_DEFAULT else NotificationCompat.PRIORITY_HIGH)
+            at?.let { n.setWhen(ZonedDateTime.of(it, PKT).toInstant().toEpochMilli()) }
+            group?.let { n.setGroup(it).setGroupSummary(summary) }
+            runCatching { NotificationManagerCompat.from(c).notify(tag, id, n.build()) }
+        }
+
         fun start(c: Context) {
             val r = PeriodicWorkRequestBuilder<Watch>(15, TimeUnit.MINUTES).setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build()
-            WorkManager.getInstance(c).enqueueUniquePeriodicWork("watch", ExistingPeriodicWorkPolicy.KEEP, r)
+            WorkManager.getInstance(c).enqueueUniquePeriodicWork("watch", ExistingPeriodicWorkPolicy.KEEP, r); alarm(c)
         }
-        fun stop(c: Context) = WorkManager.getInstance(c).cancelUniqueWork("watch")
+        fun stop(c: Context) { WorkManager.getInstance(c).cancelUniqueWork("watch"); mgr(c).cancel(tick(c)); NotificationManagerCompat.from(c).cancelAll() }
+        private fun mgr(c: Context) = c.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        private fun tick(c: Context) = PendingIntent.getBroadcast(c, 9, Intent(c, Tick::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        /** Wakes also a sleeping phone; the phone itself may delay it by some minutes to save battery */
+        fun alarm(c: Context) { if (Store.user.isNotEmpty()) mgr(c).setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + EVERY, tick(c)) }
+    }
+}
+
+class Tick : BroadcastReceiver() {
+    override fun onReceive(c: Context, i: Intent) {
+        val x = c.applicationContext; Watch.alarm(x); val p = goAsync(); val s = CoroutineScope(Dispatchers.IO); val job = s.launch { runCatching { Watch.check(x, false) } }
+        s.launch { withTimeoutOrNull(9_000) { job.join() }; p.finish() }
     }
 }

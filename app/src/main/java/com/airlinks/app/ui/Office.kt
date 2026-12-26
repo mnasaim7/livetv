@@ -46,7 +46,7 @@ import androidx.biometric.BiometricManager
                 if (me.can("users")) listOf("Staff accounts", "Who can sign in and what they can do", "user", { vm.open("staff") }) else null,
                 listOf("Sign in", "", "globe", { vm.open("portal") })))
             H2("App")
-            g(listOf(listOf("Notifications", "Outages, payments and expiries", "bell", { vm.open("alerts") }), listOf("Settings", "Theme, fingerprint, alerts, password", "gear", { vm.open("settings") }), listOf("App update", if (Updater.waiting) "Version ${Updater.next?.name} is available" else "Version ${BuildConfig.VERSION_NAME}", "down", { vm.open("update") })))
+            g(listOf(listOf("Notifications", "Outages, suspended customers, payments", "bell", { vm.open("alerts") }), listOf("Settings", "Theme, fingerprint, alerts, password", "gear", { vm.open("settings") }), listOf("App update", if (Updater.waiting) "Version ${Updater.next?.name} is available" else "Version ${BuildConfig.VERSION_NAME}", "down", { vm.open("update") })))
             Btn("Log out", icon = "out", tone = 4) { out = true }
             Sub("Airlinks ${BuildConfig.VERSION_NAME}", Modifier.fillMaxWidth(), align = TextAlign.Center)
         } }
@@ -156,8 +156,10 @@ private fun newPass(): String { val r = java.security.SecureRandom(); val c = "a
             H2("Theme"); Seg(listOf("system" to "Phone", "light" to "Light", "dark" to "Dark"), vm.theme) { vm.setTheme2(it) }
             H2("App"); Card { Item("App update", if (Updater.waiting) "Version ${Updater.next?.name} is available" else "Version ${BuildConfig.VERSION_NAME}", "down", arrow = true, onClick = { vm.open("update") }) }
             H2("Security"); Card { Toggle("Fingerprint lock", if (canLock) "Ask for fingerprint or phone PIN when the app opens" else "First set a fingerprint or PIN in the phone's settings", lock && canLock, canLock) { lock = it; Store.appLock = it }; Line(); Item("Change password", "", "lock", arrow = true, onClick = { pw = true }) }
-            H2("Notifications"); Card { key(n) { val can = vm.me?.can("devices") == true
-                (listOf(Triple("router", "Router offline or back", "Checked every 15 minutes")) + (if (can) listOf(Triple("cut", "Many ONUs offline together", "A cut line or a power failure"), Triple("signal", "Signal drops", "3 dB or more, to a weak level")) else emptyList()) + (if (vm.me?.can("collections") == true) listOf(Triple("pay", "Payments", "When someone else records a payment")) else emptyList()) + Triple("expiry", "Expires today", "Unpaid customers, every morning")).forEachIndexed { i, (k, t, s) -> if (i > 0) Line()
+            H2("Notifications"); val free = remember(n) { (x.getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager).isIgnoringBatteryOptimizations(x.packageName) }
+            if (!free) Card { Item("Get alerts on time", "Phones hold back closed apps to save battery. Choose All apps, Airlinks, then Don't optimize.", "bell", tone = 2, subMax = 5, arrow = true, onClick = { runCatching { x.startActivity(android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } }) }
+            Card { key(n) { val can = vm.me?.can("devices") == true
+                (listOf(Triple("router", "Router offline or back", "Checked every 5 minutes, also when the app is closed"), Triple("susp", "Customer suspended", "One notification for every customer")) + (if (can) listOf(Triple("cut", "Many ONUs offline together", "A cut line or a power failure"), Triple("signal", "Signal drops", "3 dB or more, to a weak level")) else emptyList()) + (if (vm.me?.can("collections") == true) listOf(Triple("pay", "Payments", "When someone else records a payment")) else emptyList()) + Triple("expiry", "Expires today", "Unpaid customers, every morning")).forEachIndexed { i, (k, t, s) -> if (i > 0) Line()
                     Toggle(t, s, Store.notify(k)) { on -> Store.setNotify(k, on); if (on && Build.VERSION.SDK_INT >= 33) ask.launch(Manifest.permission.POST_NOTIFICATIONS); n++ } } } }
         } }
     if (pw) Form(vm, "Change password", "Save password", { pw = false }) { f -> var a by remember { mutableStateOf("") }; var b by remember { mutableStateOf("") }

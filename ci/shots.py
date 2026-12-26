@@ -49,7 +49,7 @@ fill(1, 'test1234', 12); sh('input keyevent 111'); time.sleep(1); tap('Log in', 
 if not find('Needs attention'): bad.append('home did not open')
 sys.path.insert(0, 'ci'); import mock; DISC = next(r['ppp'] for r in mock.rows if r['acct'] == 'discontinued')
 C = 'noul-sample-usman'; L = 'olakh-muhammad-sample-afzaal-hussain-dongi'
-SCR = [('home', 'home'), ('customers', 'customers'), ('customer', 'customer|' + C), ('collect', 'collect|jora-test-bilal'), ('signal', 'signal|jora-test-bilal'), ('network', 'network'), ('alerts', 'alerts'), ('more', 'more'), ('splash', 'splash')]
+SCR = [('home', 'home'), ('customers', 'customers'), ('customer', 'customer|' + C), ('collect', 'collect|jora-test-bilal'), ('signal', 'signal|jora-test-bilal'), ('network', 'network'), ('onus', 'onus'), ('alerts', 'alerts'), ('more', 'more'), ('splash', 'splash')]
 SIZES = [('small_320', '640x1136', 320, ''), ('phone_360', '720x1560', 320, ''), ('phone_411', '1080x2340', 420, ''), ('land', '2340x1080', 420, 'l'), ('fold_600', '1200x1920', 320, ''), ('tab_1280', '2560x1600', 320, ''), ('bigtext_360', '1080x2400', 480, 'f')]
 for i, (n, size, den, k) in enumerate(SIZES):
     sh('wm size %s; wm density %d; settings put system font_scale %s' % (size, den, '1.5' if k == 'f' else '1.0')); time.sleep(3)
@@ -103,6 +103,24 @@ if m: tap(m[1], 2.5); shot('u_hours')
 else: bad.append('usage does not open')
 for t, n in (('This period', 'u_period'), ('Today', 'u_today'), ('15 min', 'u_live')): tap(t, 1.5); shot(n)
 sh('wm size 640x1136; wm density 320'); time.sleep(4); shot('u_small'); sh('wm size 1080x2340; wm density 420'); time.sleep(3)
+# notifications with the app closed: router off and on, one for every suspended customer
+def notes(): return re.findall(r'android\.title=String \((.*?)\)\n', sh('dumpsys notification --noredact').replace('\r', ''))
+def wait_note(*want, n=30):
+    for _ in range(n):
+        l = notes()
+        if all(w in l for w in want): return True
+        time.sleep(6)
+    bad.append('no notification: %s, only %s' % (want, l)); return False
+go('settings', wait=2); shot('n_settings'); sh('input swipe 540 1700 540 500 300'); time.sleep(1); shot('n_settings2'); sh('input keyevent 3'); time.sleep(2); print('NOTES before', notes())
+R = [r for r in mock.rows if r['acct'] == 'active' and r['zstate'] == 'active' and not r['zblocked']]; three = R[10:13]
+get('/set?router=off'); t0 = time.time(); wait_note('Router is offline'); print('router off after %d s' % (time.time() - t0))
+get('/set?live=0'); time.sleep(65); get('/set?live=1&' + '&'.join('susp=' + r['ppp'] for r in three)); wait_note(*[r['name'] + ' is suspended' for r in three], '3 customers suspended')
+get('/set?router=on'); wait_note('Router is back online'); sh('cmd statusbar expand-notifications'); time.sleep(3); shot('n_shade'); print('NOTES', notes()); sh('cmd statusbar collapse')
+get('/set?router=off'); time.sleep(1); get('/set?router=on&open=' + three[0]['ppp']); time.sleep(75); l = notes(); print('NOTES short', l)
+if three[0]['name'] + ' is suspended' in l: bad.append('the note stays after the customer is open again')
+if 'Router went offline' not in l: bad.append('a short outage is not told')
+if sum(' is suspended' in t for t in l) != 2: bad.append('wrong number of suspended notes: %s' % l)
+go('alerts', wait=3); shot('n_list')
 # update from inside the app: first without the permission, then for real
 sh('appops set %s REQUEST_INSTALL_PACKAGES default' % P); go('home', wait=3); shot('v_home'); go('update', wait=3); shot('v_found'); tap('Download update', 5); shot('v_downloading'); time.sleep(16); shot('v_ready'); tap('Install', 3); shot('v_allow')
 sh('appops set %s REQUEST_INSTALL_PACKAGES allow' % P); sh('input keyevent 4'); time.sleep(5); shot('v_confirm'); tap('Update', 14)

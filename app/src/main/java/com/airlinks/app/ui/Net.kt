@@ -73,7 +73,7 @@ const val OLT_IP = "10.20.30.200"
     }
 }
 @Composable fun OnuRow(vm: Vm, o: Onu) { val c = vm.customer(o.ppp)
-    Item(c?.name ?: o.ppp.ifEmpty { "Not linked" }, "PON ${o.pon} / ${o.no}" + (o.dist?.let { ", ${nf(it)} m" } ?: "") + (if (!o.online) time(o.offSince)?.let { ", off since ${at(it)}" } ?: "" else ""), "onu", tone = if (!o.online) 4 else o.level.let { if (it == 2) 3 else if (it == 1) 2 else 1 }, subMax = 2, onClick = if (c != null) ({ vm.open("signal", c.ppp) }) else null) {
+    Item(c?.name ?: o.ppp.ifEmpty { "Not linked" }, (if (c != null) c.ppp + "\n" else "") + "PON ${o.pon} / ${o.no}" + (o.dist?.let { ", ${nf(it)} m" } ?: "") + (if (!o.online) time(o.offSince)?.let { ", off since ${at(it)}" } ?: "" else ""), "onu", tone = if (!o.online) 4 else o.level.let { if (it == 2) 3 else if (it == 1) 2 else 1 }, subMax = 4, onClick = if (c != null) ({ vm.open("signal", c.ppp) }) else null) {
         if (!o.online) Tag("Offline", 3) else T(o.rx?.let { db(it) } ?: "—", w = 800, color = when (o.level) { 2 -> pal.bad; 1 -> pal.warn; else -> pal.ok }) } }
 @Composable fun Onus(vm: Vm, arg: String) {
     var f by rememberSaveable { mutableStateOf(if (arg == "low") "low" else "all") }; var pon by rememberSaveable { mutableStateOf(if (arg.startsWith("p")) arg.drop(1).toIntOrNull() ?: 0 else 0) }

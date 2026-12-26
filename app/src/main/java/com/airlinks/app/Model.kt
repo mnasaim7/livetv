@@ -172,7 +172,7 @@ class Signal(j: JSONObject, days: Long) {
 
 /* ---------- alerts ---------- */
 class Alert(val icon: String, val tone: Int, val title: String, val text: String, val at: LocalDateTime, val ppp: String = "", val go: String = "")
-fun alerts(d: Dash?, onus: List<Onu>, r: Router?, me: Me?): List<Alert> {
+fun alerts(d: Dash?, onus: List<Onu>, r: Router?, me: Me?, susp: List<JSONObject> = Watch.suspLog()): List<Alert> {
     val out = ArrayList<Alert>(); val now = nowPk(); val from = now.minusDays(2)
     r?.events?.forEach { (dn, up) ->
         val a = time(dn) ?: return@forEach; val b = time(up) ?: return@forEach
@@ -181,6 +181,7 @@ fun alerts(d: Dash?, onus: List<Onu>, r: Router?, me: Me?): List<Alert> {
     }
     if (r?.state == "off") time(r.seen)?.let { out += Alert("router", 3, "Router is offline", "No signal for ${dur(it, now)}.", it, go = "network") }
     cuts(onus, 48).forEach { out += Alert("onu", 3, "${it.count} ONUs offline on PON ${it.pon}", "They went off together. Check the line and the power there.", it.at, go = "network") }
+    susp.forEach { j -> time(j.str("at"))?.takeIf { it > from }?.let { out += Alert("user", 2, Watch.title(j.str("name"), j.optBoolean("blocked")), j.str("text"), it, j.str("ppp")) } }
     if (d != null) {
         if (me?.can("collections") == true) d.got.filter { (time(it.p.at) ?: from) > from }.take(30).forEach {
             out += Alert("cash", 1, "${rs(it.p.amt)} received", "${it.c.name} paid. Taken by ${d.userName(it.p.by).ifEmpty { "—" }}.", time(it.p.at)!!, it.c.ppp)

@@ -230,7 +230,7 @@ val TABS = listOf(Triple("home", "home", "Home"), Triple("customers", "users", "
         Bar("Notifications", onBack = { vm.back() }) { IcoBtn("gear", "Notification settings") { vm.open("settings") } }
         Page(pull = { vm.refresh() }, busy = vm.loading) {
             StaleNote(vm)
-            if (al.isEmpty()) Card { Empty("Nothing new", "Outages, payments and expiries of the last two days show here.") }
+            if (al.isEmpty()) Card { Empty("Nothing new", "Outages, suspended customers, payments and expiries of the last two days show here.") }
             al.groupBy { it.at.toLocalDate() }.forEach { (day, l) ->
                 H2(when (day) { todayPk() -> "Today"; todayPk().minusDays(1) -> "Yesterday"; else -> dLong(day) })
                 Card { l.forEachIndexed { i, a -> if (i > 0) Line()

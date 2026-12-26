@@ -57,7 +57,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
             Store.readData("onus")?.let { runCatching { readOnus(JSONObject(it)) } }
             if (me != null) { refresh(); Watch.start(app) } else signOut()
         }
-        viewModelScope.launch { while (true) { delay(60_000); if (me != null && visible && !loading) { runCatching { router = Router(Api.call("router")) }; if (++tick % 3 == 0) refresh(false) } } }
+        viewModelScope.launch { while (true) { delay(60_000); if (me != null && visible && !loading) { runCatching { router = Router(Api.call("router")).also { Watch.onRouter(getApplication(), it) } }; if (++tick % 3 == 0) refresh(false) } } }
     }
     var visible = false; private var tick = 0
     /** The opening screen stays a moment, and up to 2.5 seconds while fresh numbers come in */
@@ -97,10 +97,10 @@ class Vm(app: Application) : AndroidViewModel(app) {
     fun refresh(show: Boolean = true) = viewModelScope.launch {
         if (loading) return@launch
         if (show || dash == null) loading = true
-        val r = launch { runCatching { router = Router(Api.call("router")) } }
+        val r = launch { runCatching { router = Router(Api.call("router")).also { Watch.onRouter(getApplication(), it) } } }
         val o = launch { if (me?.can("devices") == true) runCatching { val j = Api.call("onus"); Store.saveData("onus", j.toString()); readOnus(j) } }
         try {
-            val j = Api.call("dashboard"); dash = Dash(j); Store.saveData("dash", j.toString()); error = ""; stale = false
+            val j = Api.call("dashboard"); val n = Dash(j); runCatching { Watch.onDash(getApplication(), n, me) }; dash = n; Store.saveData("dash", j.toString()); error = ""; stale = false
         } catch (e: ApiError) {
             if (e.code == 401) { signOut(); say("Please sign in again.", true) } else { error = e.message ?: ""; stale = dash != null }
         } catch (e: Exception) { error = "The answer from the server could not be read." }
@@ -138,6 +138,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
             go.startsWith("c:") -> { goTab("customers"); open("customer", go.drop(2)) }
             go == "network" -> goTab("network")
             go == "update" -> open("update")
+            go == "susp" -> { filter = "suspended"; goTab("customers") }
             go == "due" -> { filter = "due"; goTab("customers") }
             go.startsWith("s:") -> go.drop(2).split("|").let { goTab("home"); if (it[0] in listOf("home", "customers", "network", "more")) goTab(it[0]) else open(it[0], it.getOrElse(1) { "" }) }
         }
