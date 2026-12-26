@@ -35,6 +35,7 @@ object Store {
     var alertsSeen: String get() = sp.getString("seen", "")!!; set(v) = sp.edit().putString("seen", v).apply()
     var printer: String get() = sp.getString("printer", "")!!; set(v) = sp.edit().putString("printer", v).apply()
     var askedNotify: Boolean get() = sp.getBoolean("askedN", false); set(v) = sp.edit().putBoolean("askedN", v).apply()
+    var pushTopics: Set<String> get() = sp.getStringSet("topics", emptySet())!!.toSet(); set(v) = sp.edit().putStringSet("topics", v).apply()
     fun notify(k: String) = sp.getBoolean("n_$k", true)
     fun setNotify(k: String, on: Boolean) = sp.edit().putBoolean("n_$k", on).apply()
     fun mark(k: String) = sp.getString("m_$k", "")!!

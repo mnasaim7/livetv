@@ -54,6 +54,7 @@ def answer(a, q, b):
     if a == 'device_link':
         import time; time.sleep(1.5)
         return dict(url='http://10.0.2.2:8099/_open?ip=' + b['ip'], expires=0) if b['ip'].startswith('10.') else dict(url='')
+    if a == 'push_info': return dict(on=True, cfg=dict(apiKey='AIzaSyA0000000000000000000000000000000000', appId='1:1234567890:android:abcdef0123456789', projectId='test-only', senderId='1234567890'), topics=['router_x', 'susp_x_all', 'pay_x_all'])
     if a == 'plans': return dict(plans=[dict(id='p1', name='3 Mbps', price=1000), dict(id='p2', name='5 Mbps', price=1500), dict(id='p3', name='8 Mbps', price=2000)])
     if a == 'staff_cash': return dict(staff=[dict(username='ali', name='Ali', month=96000, collected=400000, handed=386000, in_hand=14000, last_handover=F(now)), dict(username='sajid', name='Sajid', month=41000, collected=41000, handed=41000, in_hand=0, last_handover=F(now))], history=[dict(id=1, username='ali', amount=20000, note='office', received_by='mnasaim', created_at=F(now))], can_receive=True)
     if a == 'users': return dict(users=[user, dict(username='ali', name='Ali', role='standard', locations=['Noul Hithar', 'Jora Basti'], perms=dict(pay=True, renew=True)), dict(username='sajid', name='Sajid', role='admin', locations=['all'], perms={k: True for k in PERMS})])

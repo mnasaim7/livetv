@@ -16,6 +16,8 @@ import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.fragment.app.FragmentActivity
 import com.airlinks.app.ui.AppTheme
@@ -46,7 +48,7 @@ class MainActivity : FragmentActivity() {
         if (b == null) route(intent)
     }
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); setIntent(i); route(i) }
-    private fun route(i: Intent?) { i?.getStringExtra("go")?.let { g -> if (!g.startsWith("s:") || BuildConfig.QA) vm.handle(g) }; if (BuildConfig.QA) i?.getStringExtra("theme")?.let { vm.setTheme2(it) } }
+    private fun route(i: Intent?) { i?.getStringExtra("go")?.let { g -> if (!g.startsWith("s:") || BuildConfig.QA) vm.handle(g) }; if (BuildConfig.QA) i?.getStringExtra("push")?.let { p -> val d = p.split("~").associate { x -> x.substringBefore("=") to x.substringAfter("=") }; lifecycleScope.launch { Push.take(applicationContext, d) } }; if (BuildConfig.QA) i?.getStringExtra("theme")?.let { vm.setTheme2(it) } }
 
     override fun onStart() {
         super.onStart(); vm.visible = true

@@ -36,12 +36,20 @@ class Watch(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
         private val one = Mutex()
         private val EVERY = if (BuildConfig.QA) 60_000L else 5 * 60_000L
 
+        /** The server has news about a payment or a suspended customer */
+        suspend fun look(c: Context) = one.withLock {
+            val me = Store.readData("me")?.let { runCatching { Me(JSONObject(it)) }.getOrNull() }
+            if (Store.user.isNotEmpty()) runCatching { Dash(Api.call("dashboard")) }.getOrNull()?.let { onDash(c, it, me) }
+        }
+        fun test(c: Context) = say(c, 6, "network", "Instant notifications work", "This phone hears about the router, suspended customers and payments at once.", "network")
+
         suspend fun check(c: Context, all: Boolean) = one.withLock {
             if (Store.user.isEmpty()) return@withLock
             onRouter(c, runCatching { Router(Api.call("router")) }.getOrNull() ?: return@withLock)      // no internet: look again at the next turn
             val now = System.currentTimeMillis(); val last = Store.mark("full").toLongOrNull() ?: 0
             if (!BuildConfig.QA && now - last in 0..(if (all) 4 else 14) * 60_000L) return@withLock
             Store.setMark("full", "$now")
+            runCatching { Push.sync(c) }
             val me = Store.readData("me")?.let { runCatching { Me(JSONObject(it)) }.getOrNull() }
             if (me?.can("devices") == true && (Store.notify("cut") || Store.notify("signal"))) runCatching { Api.call("onus").list("onus").map { Onu(it) } }.getOrNull()?.let { l ->
                 if (Store.notify("cut")) cuts(l, 2).forEach {
@@ -64,7 +72,7 @@ class Watch(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
         @Synchronized fun onRouter(c: Context, r: Router) {
             if (Store.user.isEmpty() || r.state != "on" && r.state != "off") return
             val was = Store.mark("router"); val old = Store.mark("rup"); val (dn, up) = r.events.firstOrNull() ?: ("" to ""); val a = time(dn); val b = time(up)
-            val again = old.isNotEmpty() && up.isNotEmpty() && up != old                                  // an outage has ended since the last look
+            val again = old.isNotEmpty() && up.isNotEmpty() && up > old                                  // an outage has ended since the last look
             if (Store.notify("router")) {
                 if (r.state == "off" && (was != "off" || again)) say(c, 1, "network", "Router is offline", time(r.seen)?.let { "No signal since ${at(it)}." } ?: "No signal from the main router.", "network")
                 if (r.state == "on" && (was == "off" || was == "on" && again)) {
@@ -129,7 +137,7 @@ class Watch(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
             val r = PeriodicWorkRequestBuilder<Watch>(15, TimeUnit.MINUTES).setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build()
             WorkManager.getInstance(c).enqueueUniquePeriodicWork("watch", ExistingPeriodicWorkPolicy.KEEP, r); alarm(c)
         }
-        fun stop(c: Context) { WorkManager.getInstance(c).cancelUniqueWork("watch"); mgr(c).cancel(tick(c)); NotificationManagerCompat.from(c).cancelAll() }
+        fun stop(c: Context) { WorkManager.getInstance(c).cancelUniqueWork("watch"); Push.off(); mgr(c).cancel(tick(c)); NotificationManagerCompat.from(c).cancelAll() }
         private fun mgr(c: Context) = c.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         private fun tick(c: Context) = PendingIntent.getBroadcast(c, 9, Intent(c, Tick::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         /** Wakes also a sleeping phone; the phone itself may delay it by some minutes to save battery */

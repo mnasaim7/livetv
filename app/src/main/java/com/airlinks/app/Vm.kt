@@ -39,6 +39,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
     val details = mutableStateMapOf<String, Detail>()
     val usage = mutableStateMapOf<String, JSONObject>()
 
+    var pushOn by mutableStateOf(Push.on); private set
     var tab by mutableStateOf("home")
     val stack = mutableStateListOf<Scr>()
     var filter by mutableStateOf("all"); var query by mutableStateOf(""); var place by mutableStateOf("")
@@ -55,7 +56,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
             Store.readData("me")?.let { runCatching { readMe(JSONObject(it)) } }
             Store.readData("dash")?.let { runCatching { dash = Dash(JSONObject(it)) } }
             Store.readData("onus")?.let { runCatching { readOnus(JSONObject(it)) } }
-            if (me != null) { refresh(); Watch.start(app) } else signOut()
+            if (me != null) { refresh(); Watch.start(app); viewModelScope.launch { Push.sync(app, true); pushOn = Push.on } } else signOut()
         }
         viewModelScope.launch { while (true) { delay(60_000); if (me != null && visible && !loading) { runCatching { router = Router(Api.call("router")).also { Watch.onRouter(getApplication(), it) } }; if (++tick % 3 == 0) refresh(false) } } }
     }
@@ -84,7 +85,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
         try {
             Api.login(u, p)
             val j = Api.call("me"); Store.saveData("me", j.toString()); readMe(j)
-            tab = "home"; stack.clear(); Watch.start(getApplication()); done(null); refresh()
+            tab = "home"; stack.clear(); Watch.start(getApplication()); done(null); refresh(); Push.sync(getApplication(), true); pushOn = Push.on
         } catch (e: ApiError) { done(e.message) }
     }
     fun signOut() {

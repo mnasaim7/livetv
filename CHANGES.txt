@@ -1,3 +1,1 @@
-PPP username on every ONU
-A notification for every customer who is suspended
-Notifications when the router goes offline and when it is back online
+Instant notifications: the router, suspended customers and payments within a minute

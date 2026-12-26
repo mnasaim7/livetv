@@ -9,7 +9,7 @@ import android.os.Build
 class App : Application() {
     override fun onCreate() {
         super.onCreate()
-        Store.init(this)
+        Store.init(this); Push.init(this)
         if (Build.VERSION.SDK_INT >= 26) {
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             nm.createNotificationChannel(NotificationChannel("network", "Network", NotificationManager.IMPORTANCE_HIGH))
