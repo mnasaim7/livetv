@@ -116,9 +116,8 @@ R = [r for r in mock.rows if r['acct'] == 'active' and r['zstate'] == 'active' a
 get('/set?router=off'); t0 = time.time(); wait_note('Router is offline'); print('router off after %d s' % (time.time() - t0))
 get('/set?live=0'); time.sleep(65); get('/set?live=1&' + '&'.join('susp=' + r['ppp'] for r in three)); wait_note(*[r['name'] + ' is suspended' for r in three], '3 customers suspended')
 get('/set?router=on'); wait_note('Router is back online'); sh('cmd statusbar expand-notifications'); time.sleep(3); shot('n_shade'); print('NOTES', notes()); sh('cmd statusbar collapse')
-get('/set?router=off'); time.sleep(1); get('/set?router=on&open=' + three[0]['ppp']); time.sleep(75); l = notes(); print('NOTES short', l)
+get('/set?router=off'); time.sleep(1); get('/set?router=on&open=' + three[0]['ppp']); wait_note('Router went offline'); time.sleep(8); l = notes(); print('NOTES short', l)
 if three[0]['name'] + ' is suspended' in l: bad.append('the note stays after the customer is open again')
-if 'Router went offline' not in l: bad.append('a short outage is not told')
 if sum(' is suspended' in t for t in l) != 2: bad.append('wrong number of suspended notes: %s' % l)
 go('alerts', wait=3); shot('n_list')
 # update from inside the app: first without the permission, then for real

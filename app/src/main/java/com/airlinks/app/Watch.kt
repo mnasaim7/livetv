@@ -38,25 +38,25 @@ class Watch(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
 
         suspend fun check(c: Context, all: Boolean) = one.withLock {
             if (Store.user.isEmpty()) return@withLock
-            runCatching { Router(Api.call("router")) }.getOrNull()?.let { onRouter(c, it) }
+            onRouter(c, runCatching { Router(Api.call("router")) }.getOrNull() ?: return@withLock)      // no internet: look again at the next turn
             val now = System.currentTimeMillis(); val last = Store.mark("full").toLongOrNull() ?: 0
             if (!BuildConfig.QA && now - last in 0..(if (all) 4 else 14) * 60_000L) return@withLock
             Store.setMark("full", "$now")
             val me = Store.readData("me")?.let { runCatching { Me(JSONObject(it)) }.getOrNull() }
             if (me?.can("devices") == true && (Store.notify("cut") || Store.notify("signal"))) runCatching { Api.call("onus").list("onus").map { Onu(it) } }.getOrNull()?.let { l ->
                 if (Store.notify("cut")) cuts(l, 2).forEach {
-                val k = "${it.pon}@${it.at.toLocalDate()} ${it.at.hour}"
-                if (Store.mark("cut${it.pon}") != k) { Store.setMark("cut${it.pon}", k); say(c, 10 + it.pon, "network", "${it.count} ONUs offline on PON ${it.pon}", "They went off together at ${clock(it.at)}. Check the line and the power there.", "network") }
+                    val k = "${it.pon}@${it.at.toLocalDate()} ${it.at.hour}"
+                    if (Store.mark("cut${it.pon}") != k) { Store.setMark("cut${it.pon}", k); say(c, 10 + it.pon, "network", "${it.count} ONUs offline on PON ${it.pon}", "They went off together at ${clock(it.at)}. Check the line and the power there.", "network") }
+                }
+                val old = runCatching { JSONObject(Store.readData("rx") ?: "{}") }.getOrDefault(JSONObject()); val new = JSONObject()
+                val fell = l.filter { it.online && it.rx != null && it.ppp.isNotEmpty() }.filter { o ->
+                    val b = old.optDouble(o.mac); val drop = !b.isNaN() && b - o.rx!! >= 3 && o.rx < -25
+                    new.put(o.mac, if (!b.isNaN() && !drop && b > o.rx!!) b - 0.05 else o.rx); drop
+                }
+                old.keys().forEach { if (!new.has(it)) new.put(it, old.optDouble(it)) }
+                Store.saveData("rx", new.toString())
+                if (Store.notify("signal")) fell.take(3).forEach { say(c, it.mac.hashCode(), "network", "Signal dropped to ${db(it.rx!!)} dBm", "${it.ppp}, PON ${it.pon} / ${it.no}. Check the fibre and connectors.", "c:" + it.ppp) }
             }
-            val old = runCatching { JSONObject(Store.readData("rx") ?: "{}") }.getOrDefault(JSONObject()); val new = JSONObject()
-            val fell = l.filter { it.online && it.rx != null && it.ppp.isNotEmpty() }.filter { o ->
-                val b = old.optDouble(o.mac); val drop = !b.isNaN() && b - o.rx!! >= 3 && o.rx < -25
-                new.put(o.mac, if (!b.isNaN() && !drop && b > o.rx!!) b - 0.05 else o.rx); drop
-            }
-            old.keys().forEach { if (!new.has(it)) new.put(it, old.optDouble(it)) }
-            Store.saveData("rx", new.toString())
-            if (Store.notify("signal")) fell.take(3).forEach { say(c, it.mac.hashCode(), "network", "Signal dropped to ${db(it.rx!!)} dBm", "${it.ppp}, PON ${it.pon} / ${it.no}. Check the fibre and connectors.", "c:" + it.ppp) }
-        }
             runCatching { Updater.fetch() }.getOrNull()?.let { if (Store.mark("version") != "${it.code}") { Store.setMark("version", "${it.code}"); say(c, 4, "billing", "New app version ${it.name}", "Open Airlinks to download and install it.", "update") } }
             runCatching { Dash(Api.call("dashboard")) }.getOrNull()?.let { onDash(c, it, me) }
         }
@@ -140,6 +140,6 @@ class Watch(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
 class Tick : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         val x = c.applicationContext; Watch.alarm(x); val p = goAsync(); val s = CoroutineScope(Dispatchers.IO); val job = s.launch { runCatching { Watch.check(x, false) } }
-        s.launch { withTimeoutOrNull(9_000) { job.join() }; p.finish() }
+        s.launch { withTimeoutOrNull(40_000) { job.join() }; p.finish() }
     }
 }
