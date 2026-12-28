@@ -99,7 +99,7 @@ go('customer|' + O['ppp'], wait=6); shot('v_on'); get('/set?gone=' + O['ppp']); 
 for _ in range(8):
     if find('Tell me when online or offline'): break
     sh('input swipe 540 1700 540 900 300'); time.sleep(1)
-shot('v_follow'); tap('Tell me when online or offline', 4); print('WATCH', post_watch := json.loads(get('/watch')))
+shot('v_follow'); tap('Tell me when online or offline', 4); print('WATCH', post_watch := get('/watch'))
 if post_watch != [O['ppp']]: bad.append('the follow switch was not saved: %s' % post_watch)
 go('onus', wait=5); get('/set?ray=' + O['mac'] + '/off'); time.sleep(3); go('network', wait=3)
 # data usage graph
