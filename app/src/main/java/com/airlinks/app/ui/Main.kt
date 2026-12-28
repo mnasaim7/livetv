@@ -168,7 +168,7 @@ val TABS = listOf(Triple("home", "home", "Home"), Triple("customers", "users", "
 /* ---------- home ---------- */
 @Composable fun Home(vm: Vm) {
     val d = vm.dash; val me = vm.me ?: return; val r = vm.router
-    val al = remember(d, vm.onus, r) { alerts(d, vm.onus, r, me) }; val newest = al.firstOrNull()?.at?.toString() ?: ""
+    val al = remember(d, vm.onus, r, vm.rev) { alerts(d, vm.onus, r, me) }; val newest = al.firstOrNull()?.at?.toString() ?: ""
     Column {
         Bar("Airlinks Network", fullToday()) { IcoBtn("bell", "Notifications", dot = newest.isNotEmpty() && newest > vm.seen) { vm.open("alerts") } }
         Page(pull = { vm.refresh() }, busy = vm.loading && d != null, wide = 760.dp) {
@@ -224,7 +224,7 @@ val TABS = listOf(Triple("home", "home", "Home"), Triple("customers", "users", "
 
 /* ---------- notifications ---------- */
 @Composable fun Alerts(vm: Vm) {
-    val al = remember(vm.dash, vm.onus, vm.router) { alerts(vm.dash, vm.onus, vm.router, vm.me) }
+    val al = remember(vm.dash, vm.onus, vm.router, vm.rev) { alerts(vm.dash, vm.onus, vm.router, vm.me) }
     LaunchedEffect(al) { al.firstOrNull()?.let { vm.markSeen(it.at.toString()) } }
     Column {
         Bar("Notifications", onBack = { vm.back() }) { IcoBtn("gear", "Notification settings") { vm.open("settings") } }

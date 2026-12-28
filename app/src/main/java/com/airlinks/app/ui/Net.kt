@@ -45,14 +45,14 @@ const val OLT_IP = "10.20.30.200"
 @Composable fun Network(vm: Vm) {
     val r = vm.router; val d = vm.dash; val dev = vm.me?.can("devices") == true
     Column {
-        Bar("Network", if (vm.onuAt.isNotEmpty()) "ONUs checked ${time(vm.onuAt)?.let { dur(it, nowPk()) + " ago" } ?: ""}" else " ") { IcoBtn("renew", "Refresh") { vm.refresh() } }
+        Bar("Network", if (vm.live) "Live" else if (vm.onuAt.isNotEmpty()) "ONUs checked ${time(vm.onuAt)?.let { dur(it, nowPk()) + " ago" } ?: ""}" else " ") { IcoBtn("renew", "Refresh") { vm.refresh() } }
         Page(pull = { vm.refresh() }, busy = vm.loading, wide = 760.dp) {
             StaleNote(vm)
             val on = r?.state == "on"; val off = r?.state == "off"; var log by remember { mutableStateOf(false) }
             Card(pad = PaddingValues(18.dp, 15.dp), onClick = if (r != null) ({ log = true }) else null) { Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Badge(icon = "router", tone = if (on) 1 else if (off) 3 else 4, size = 50.dp)
                 Column(Modifier.weight(1f)) { T(if (on) "Router online" else if (off) "Router offline" else "Router status unknown", size = 17, w = 800, color = if (on) pal.ok else if (off) pal.bad else pal.ink)
-                    Sub(when { r == null -> "No answer yet"; off -> time(r.seen)?.let { "No signal since ${at(it)}" } ?: ""; r.fast && r.cpu.isNotEmpty() -> "CPU ${r.cpu}%, on for ${r.uptime}"; on -> "Last signal ${durS(r.age)} ago"; else -> "Waiting for the first signal" }) }
+                    Sub(when { r == null -> "No answer yet"; off -> time(r.seen)?.let { "No signal since ${at(it)}" } ?: ""; r.fast && r.cpu.isNotEmpty() -> "CPU ${r.cpu}%, on for ${r.uptime}"; on && vm.live -> "Answering now"; on -> "Last signal ${durS(r.age)} ago"; else -> "Waiting for the first signal" }) }
                 if (on) Column(horizontalAlignment = Alignment.End) { T("${r!!.connected}", size = 19, w = 800); Sub("connected") }
             } }
             if (d != null) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { listOf(Triple("Online", d.online, "online"), Triple("Offline", d.offline, "offline"), Triple("Suspended", d.active.count { it.suspended }, "suspended")).forEach { (t, n, k) -> Card(Modifier.weight(1f), 20.dp, onClick = { vm.filter = k; vm.goTab("customers") }, pad = PaddingValues(14.dp, 12.dp)) { T("$n", size = 23, w = 800, color = when (k) { "online" -> pal.ok; "offline" -> pal.bad; else -> pal.warn }, max = 1); Fit(t, 13, 500, pal.mut) } } }

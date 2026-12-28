@@ -58,8 +58,8 @@ class Watch(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
                 }
                 val old = runCatching { JSONObject(Store.readData("rx") ?: "{}") }.getOrDefault(JSONObject()); val new = JSONObject()
                 val fell = l.filter { it.online && it.rx != null && it.ppp.isNotEmpty() }.filter { o ->
-                    val b = old.optDouble(o.mac); val drop = !b.isNaN() && b - o.rx!! >= 3 && o.rx < -25
-                    new.put(o.mac, if (!b.isNaN() && !drop && b > o.rx!!) b - 0.05 else o.rx); drop
+                    val b = old.optDouble(o.mac); val rx = o.rx ?: return@filter false; val drop = !b.isNaN() && b - rx >= 3 && rx < -25
+                    new.put(o.mac, if (!b.isNaN() && !drop && b > rx) b - 0.05 else rx); drop
                 }
                 old.keys().forEach { if (!new.has(it)) new.put(it, old.optDouble(it)) }
                 Store.saveData("rx", new.toString())
@@ -67,6 +67,26 @@ class Watch(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
             }
             runCatching { Updater.fetch() }.getOrNull()?.let { if (Store.mark("version") != "${it.code}") { Store.setMark("version", "${it.code}"); say(c, 4, "billing", "New app version ${it.name}", "Open Airlinks to download and install it.", "update") } }
             runCatching { Dash(Api.call("dashboard")) }.getOrNull()?.let { onDash(c, it, me) }
+        }
+
+        /** A customer somebody follows went online or offline */
+        fun onPpp(c: Context, ppp: String, on: Boolean, at: String) {
+            if (!Store.notify("ppp")) return
+            val name = Store.readData("dash")?.let { runCatching { JSONObject(it).list("rows").firstOrNull { r -> r.str("ppp").equals(ppp, true) }?.str("name") }.getOrNull() }.orEmpty().ifEmpty { ppp }
+            say(c, 8, "customers", name + if (on) " is online" else " is offline", ppp + (time(at)?.let { ", since ${clock(it)}" } ?: ""), "c:$ppp", time(at), tag = "ppp:" + ppp.lowercase())
+        }
+        /** News about the OLT, a whole PON or one signal, as the server saw it */
+        @Synchronized fun onOnu(c: Context, d: Map<String, String>) {
+            val at = time(d["at"] ?: "")
+            when (d["k"]) {
+                "olt" -> if (Store.notify("cut")) say(c, 9, "network", if (d["on"] == "1") "OLT is back online" else "OLT is not answering", if (d["on"] == "1") "All ONUs are being read again." else "No ONU can be read since ${at?.let { clock(it) } ?: "now"}. Check its power and cable.", "network")
+                "cut" -> { val p = d["pon"]?.toIntOrNull() ?: return; val t = at ?: nowPk(); val k = "$p@${t.toLocalDate()} ${t.hour}"
+                    if (Store.notify("cut") && Store.mark("cut$p") != k) { Store.setMark("cut$p", k); say(c, 10 + p, "network", "${d["n"]} ONUs offline on PON $p", "They went off together at ${clock(t)}. Check the line and the power there.", "network", t) } }
+                "sig" -> { val m = d["m"] ?: return; val rx = d["rx"]?.toDoubleOrNull() ?: return
+                    val o = Store.readData("onus")?.let { runCatching { JSONObject(it).list("onus").firstOrNull { x -> x.str("mac") == m } }.getOrNull() }; val ppp = o?.str("ppp") ?: ""
+                    runCatching { Store.saveData("rx", JSONObject(Store.readData("rx") ?: "{}").put(m, rx).toString()) }      // the 15-minute look must not tell it again
+                    if (Store.notify("signal")) say(c, m.hashCode(), "network", "Signal dropped to ${db(rx)} dBm", (if (ppp.isEmpty()) "" else "$ppp, ") + "PON ${d["pon"]} / ${d["no"]}. Check the fibre and connectors.", if (ppp.isEmpty()) "network" else "c:$ppp") }
+            }
         }
 
         @Synchronized fun onRouter(c: Context, r: Router) {

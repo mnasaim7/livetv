@@ -87,6 +87,21 @@ for _ in range(8):
 shot('d_network'); tap('Open OLT', 4); page('Device login'); fill(0, 'admin'); fill(1, 'wrong'); sh('input keyevent 111'); time.sleep(1); tap('Log in', 3); page('The device did not accept that. Try again.'); fill(0, 'admin'); fill(1, 'test'); shot('d_login'); sh('input keyevent 111'); time.sleep(1); tap('Log in', 3); page('Test OLT page'); shot('d_olt'); sh('input keyevent 4'); time.sleep(1.5)
 if not find('Open OLT'): bad.append('back from the OLT page does not return to Network')
 sh('am force-stop ' + P); sh('am start -n ' + A); [(time.sleep(.5), shot('s_start%d' % i)) for i in range(6)]
+# live: a user leaves and comes back, a signal and an ONU change while the page is open
+def soon(t, what, n=6):
+    t0 = time.time()
+    while time.time() - t0 < n:
+        if t in ui(): print('LIVE', what, 'within %.1f s' % (time.time() - t0)); return True
+    bad.append('not live: ' + what); return False
+O = next(o for o in mock.onus if o['online'] and o['ppp'] and next(r for r in mock.rows if r['ppp'] == o['ppp'])['online'] and next(r for r in mock.rows if r['ppp'] == o['ppp'])['acct'] == 'active')
+go('network', wait=5); page('Live'); shot('v_net')
+go('customer|' + O['ppp'], wait=6); shot('v_on'); get('/set?gone=' + O['ppp']); soon('Offline', 'user offline'); shot('v_off'); get('/set?back=' + O['ppp']); soon('Online', 'user online')
+for _ in range(8):
+    if find('Tell me when online or offline'): break
+    sh('input swipe 540 1700 540 900 300'); time.sleep(1)
+shot('v_follow'); tap('Tell me when online or offline', 4); print('WATCH', post_watch := json.loads(get('/watch')))
+if post_watch != [O['ppp']]: bad.append('the follow switch was not saved: %s' % post_watch)
+go('onus', wait=5); get('/set?ray=' + O['mac'] + '/off'); time.sleep(3); go('network', wait=3)
 # data usage graph
 go('customer|' + C, wait=5)
 def seek(t, n=6):
@@ -125,6 +140,10 @@ if 'Instant notifications work' not in notes(): bad.append('the test push does n
 push('t=router~r={"state":"off","seen_at":"%s","events":[]}' % T(0)); print('NOTES push', notes())
 go('settings', wait=2); sh('input swipe 540 1700 540 500 300'); time.sleep(1); shot('n_push')
 if 'Within a minute' not in ui(): bad.append('push is not on in the app')
+push('t=ppp~p=%s~on=0~at=%s' % (O['ppp'], T(0))); push('t=onu~k=cut~pon=2~n=9~at=%s' % T(0)); push('t=onu~k=olt~on=0~at=%s' % T(0)); push('t=onu~k=sig~m=%s~rx=-28.4~pon=%d~no=%d' % (O['mac'], O['pon'], O['onu'])); l = notes(); print('NOTES live', l)
+for w in (' is offline', '9 ONUs offline on PON 2', 'OLT is not answering', 'Signal dropped to'):
+    if not any(w in x for x in l): bad.append('no notification: ' + w)
+sh('cmd statusbar expand-notifications'); time.sleep(2); shot('n_shade2'); sh('cmd statusbar collapse')
 get('/set?router=on'); go('alerts', wait=3); shot('n_list')
 # update from inside the app: first without the permission, then for real
 sh('appops set %s REQUEST_INSTALL_PACKAGES default' % P); go('home', wait=3); shot('v_home'); go('update', wait=3); shot('v_found'); tap('Download update', 5); shot('v_downloading'); time.sleep(16); shot('v_ready'); tap('Install', 3); shot('v_allow')

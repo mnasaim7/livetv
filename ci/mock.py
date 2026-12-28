@@ -20,6 +20,7 @@ def build():
         rows.append(dict(ppp=ppp, name=n, phone='+92300%07d' % (i * 7919 % 10**7) if i != 9 else '', package='%d Mbps' % (3 + i % 6), expiry=due.strftime('%Y-%m-%d'), loc=l, in_panel=True, acct='active' if i < 199 else 'discontinued', disc_at=F(now) if i >= 199 else None, disc_by='ali', disc_reason='Moved house', fu_note='Will pay after salary' if i == 5 else '', fu_date=now.strftime('%Y-%m-%d') if i == 5 else None, fu_by='ali', last_by='ali', pays=pays, online=online or i == 4, zstate=st, zdays=5, zblocked=i == 50, uptime='3d 4h', created='2025-04-06T11:28:29.000Z', mac=mac(i, 2), onu_mac=mac(i, 1), use_day='1.2 GB', use_month='61 GB', bill_sms=i % 7 != 0, price=price, status='paid' if months == 0 else 'unpaid', current_due=price, current_balance=price if months else 0, current_paid=0, carry_forward=price * max(0, months - 1), grand_total=tot, frozen_balance=price, months_pending=months, oldest_unpaid='', advance=0, last_paid_at=F(now - D.timedelta(days=20)), last_paid_amount=price, start_month='2026-03', cycle_day=due.day, cycle_from=start.strftime('%Y-%m-%d'), cycle_to=due.strftime('%Y-%m-%d'), oldest_from='', days_overdue=0, bills=[[(start - D.timedelta(days=30 * k)).strftime('%Y-%m-%d'), (due - D.timedelta(days=30 * k)).strftime('%Y-%m-%d'), price] for k in range(months)]))
         pon = 1 + i % 4; cut = pon == 4 and i % 3 == 1
         onus.append(dict(mac=mac(i, 1), pon=pon, onu=1 + i // 4, online=online and not cut, rx=[-19.4, -21.3, -23.8, -25.6, -21.9, -20.2][i % 6] if i % 37 != 4 else -28.6, tx=2.1, temp=38.2, signal_at=F(now), distance=400 + i * 13, ports='', on_since=F(now - D.timedelta(hours=30)), off_since=F(now - D.timedelta(hours=1, minutes=10 + i % 3)) if cut else F(now - D.timedelta(hours=5 + i)), ppp=ppp if i % 20 != 19 else None, manual=False, seen_at=F(now)))
+WATCH, LIVE = [], []
 build(); EV0 = [dict(down_at=F(NOW() - D.timedelta(hours=14, minutes=14)), up_at=F(NOW() - D.timedelta(hours=14)))]
 def ledger(ppp):
     r = next(x for x in rows if x['ppp'] == ppp); now = NOW()
@@ -54,7 +55,9 @@ def answer(a, q, b):
     if a == 'device_link':
         import time; time.sleep(1.5)
         return dict(url='http://10.0.2.2:8099/_open?ip=' + b['ip'], expires=0) if b['ip'].startswith('10.') else dict(url='')
-    if a == 'push_info': return dict(on=True, cfg=dict(apiKey='AIzaSyA0000000000000000000000000000000000', appId='1:1234567890:android:abcdef0123456789', projectId='test-only', senderId='1234567890'), topics=['router_x', 'susp_x_all', 'pay_x_all'])
+    if a == 'push_info': return dict(on=True, cfg=dict(apiKey='AIzaSyA0000000000000000000000000000000000', appId='1:1234567890:android:abcdef0123456789', projectId='test-only', senderId='1234567890'), topics=['router_x', 'susp_x_all', 'pay_x_all', 'cut_x', 'signal_x'] + ['ppp_x_' + p for p in WATCH], watch=WATCH)
+    if a == 'ppp_watch': (WATCH.append if b['on'] else WATCH.remove)(b['ppp']); return dict(message='You will hear when this customer goes online or offline.' if b['on'] else 'Switched off for this customer.')
+    if a == 'live_link': return dict(url='http://10.0.2.2:8099/live/', q='e=1&l=all&d=1&s=x')
     if a == 'plans': return dict(plans=[dict(id='p1', name='3 Mbps', price=1000), dict(id='p2', name='5 Mbps', price=1500), dict(id='p3', name='8 Mbps', price=2000)])
     if a == 'staff_cash': return dict(staff=[dict(username='ali', name='Ali', month=96000, collected=400000, handed=386000, in_hand=14000, last_handover=F(now)), dict(username='sajid', name='Sajid', month=41000, collected=41000, handed=41000, in_hand=0, last_handover=F(now))], history=[dict(id=1, username='ali', amount=20000, note='office', received_by='mnasaim', created_at=F(now))], can_receive=True)
     if a == 'users': return dict(users=[user, dict(username='ali', name='Ali', role='standard', locations=['Noul Hithar', 'Jora Basti'], perms=dict(pay=True, renew=True)), dict(username='sajid', name='Sajid', role='admin', locations=['all'], perms={k: True for k in PERMS})])
@@ -71,7 +74,22 @@ class H(BaseHTTPRequestHandler):
         self.end_headers(); self.wfile.write(d)
     def do_GET(self):
         u = urlparse(self.path); q = parse_qs(u.query)
+        if u.path == '/live/onu': o = next(x for x in onus if x['mac'] == q['m'][0]); return self.out(200, dict(ok=True, onu=dict(on=1 if o['online'] else 0, rx=o['rx'])))
+        if u.path == '/live/stream':
+            import time
+            self.send_response(200); self.send_header('Content-Type', 'text/event-stream'); self.end_headers(); n = len(LIVE); t = 0
+            j = dict(t='all', router=dict(state=NET['state'], seen_at=F(NET['down'] or NOW()), events=NET['ev'] + EV0), ppp=[r['ppp'] for r in rows if r['online']], onu={o['mac']: [1 if o['online'] else 0, o['rx']] for o in onus})
+            try:
+                while True:
+                    if j: self.wfile.write(b'data: ' + json.dumps(j).encode() + b'\n\n'); self.wfile.flush(); j = None
+                    if len(LIVE) > n: j = LIVE[n]; n += 1; continue
+                    time.sleep(.1); t += 1
+                    if t % 100 == 0: self.wfile.write(b':\n\n'); self.wfile.flush()
+            except OSError: self.close_connection = True; return
         if u.path == '/set':
+            for k in ('gone', 'back'):
+                for p in q.get(k, []): next(x for x in rows if x['ppp'] == p)['online'] = k == 'back'; LIVE.append(dict(t='ppp', n=p, on=1 if k == 'back' else 0, ip='', at=F(NOW())))
+            for p in q.get('ray', []): m, v = p.split('/'); o = next(x for x in onus if x['mac'] == m); o['online'] = v != 'off'; o['rx'] = o['rx'] if v == 'off' else float(v); LIVE.append(dict(t='onu', m=m, on=1 if o['online'] else 0, rx=o['rx'], at=F(NOW())))
             if 'router' in q:
                 NET['state'] = q['router'][0]
                 if NET['state'] == 'off': NET['down'] = NOW() - D.timedelta(minutes=4)
@@ -93,6 +111,7 @@ class H(BaseHTTPRequestHandler):
         if u.path == '/dev/olt':
             if self.headers.get('Authorization') == 'Basic YWRtaW46dGVzdA==': return self.out(200, b'<meta name=viewport content="width=device-width"><h2>Test OLT page</h2>', 'text/html')
             self.send_response(401); self.send_header('WWW-Authenticate', 'Basic realm="OLT"'); self.send_header('Content-Length', '0'); self.end_headers(); return
+        if u.path == '/watch': return self.out(200, WATCH)
         if u.path == '/posts': return self.out(200, POSTS)
         self.api(q, {})
     def do_POST(self):

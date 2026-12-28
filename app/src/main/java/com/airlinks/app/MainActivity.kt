@@ -55,7 +55,7 @@ class MainActivity : FragmentActivity() {
         if (Store.appLock && vm.me != null && left > 0 && SystemClock.elapsedRealtime() - left > 120_000) vm.locked = true
         if (left > 0 && vm.me != null && SystemClock.elapsedRealtime() - left > 60_000) vm.refresh(false)
     }
-    override fun onStop() { super.onStop(); vm.visible = false; left = SystemClock.elapsedRealtime() }
+    override fun onStop() { super.onStop(); vm.visible = false; vm.link.stop(); left = SystemClock.elapsedRealtime() }
 
     private fun unlock() {
         if (asking) return; asking = true

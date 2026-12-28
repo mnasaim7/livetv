@@ -54,7 +54,7 @@ fun dueText(c: Customer): String { val d = c.daysLeft ?: return c.pack; return (
     if (v.isNotEmpty()) IconButton({ on("") }) { Ic("x", tint = pal.mut, size = 20.dp, desc = "Clear search") }
 }
 @Composable fun Customers(vm: Vm) {
-    val d = vm.dash; val me = vm.me ?: return; val rows = remember(d, vm.filter, vm.query, vm.place) { chosen(vm) }; var places by remember { mutableStateOf(false) }
+    val d = vm.dash; val me = vm.me ?: return; val rows = remember(d, vm.filter, vm.query, vm.place, vm.rev) { chosen(vm) }; var places by remember { mutableStateOf(false) }
     val st = rememberLazyListState(); LaunchedEffect(vm.filter, vm.query, vm.place) { st.scrollToItem(0) }
     Column {
         Bar("Customers", d?.let { "${it.active.size} active, ${it.online} online" } ?: "") {
@@ -63,7 +63,7 @@ fun dueText(c: Customer): String { val d = c.daysLeft ?: return c.pack; return (
         }
         Column(Modifier.widthIn(max = 760.dp).fillMaxWidth().align(Alignment.CenterHorizontally)) {
             Box(Modifier.padding(horizontal = 20.dp)) { Search(vm.query) { vm.query = it } }
-            val all = d?.rows ?: emptyList(); val fs = remember(d, vm.place) { val b = all.filter { vm.place.isEmpty() || it.loc == vm.place }; FILTERS.map { (k, t) -> Triple(k, t, b.count { applies(k, it) }) }.filter { it.third > 0 || it.first == "all" || it.first == vm.filter } }
+            val all = d?.rows ?: emptyList(); val fs = remember(d, vm.place, vm.rev) { val b = all.filter { vm.place.isEmpty() || it.loc == vm.place }; FILTERS.map { (k, t) -> Triple(k, t, b.count { applies(k, it) }) }.filter { it.third > 0 || it.first == "all" || it.first == vm.filter } }
             LazyRow(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(fs, { it.first }) { (k, t, n) -> Chip("$t $n", vm.filter == k) { vm.filter = k } } }
         }
         Pull(vm.loading && d != null, { vm.refresh() }, Modifier.weight(1f)) {
@@ -117,7 +117,7 @@ fun reminder(c: Customer) = buildString {
                 Box(Modifier.size(64.dp).clip(RoundedCornerShape(22.dp)).background(pal.hero), Alignment.Center) { T(initials(c.name), size = 22, w = 800, color = Color.White) }
                 Column(Modifier.weight(1f)) { T(c.name, size = 22, w = 800); Sub(c.ppp)
                     FlowRow(Modifier.padding(top = 7.dp), Arrangement.spacedBy(6.dp), Arrangement.spacedBy(6.dp)) {
-                        val on = d.net?.optJSONObject("info")?.let { it.optBoolean("online") } ?: c.online
+                        val on = if (vm.live && c.online != null) c.online else d.net?.optJSONObject("info")?.let { it.optBoolean("online") } ?: c.online
                         if (!c.off && on != null) Tag(if (on) "Online" else "Offline", if (on) 1 else 3)
                         if (c.off) Tag("Discontinued", 4) else if (c.blocked) Tag("Blocked", 3) else if (c.suspended) Tag("Suspended", 2)
                     } }
@@ -137,9 +137,10 @@ fun reminder(c: Customer) = buildString {
             } }
             if (c.note.isNotEmpty() || c.noteDate.isNotEmpty()) Notice(listOf(c.note, if (c.noteDate.isNotEmpty()) "Promised ${dLong(c.noteDate)}" else "").filter { it.isNotEmpty() }.joinToString(". "), 2, "note", "Edit") { dlg = "note" }
 
-            val o = d.onu?.optJSONObject("onu")?.let { Onu(it) }
+            val o0 = d.onu?.optJSONObject("onu")?.let { Onu(it) }; val o = if (vm.live && o0 != null) vm.onus.firstOrNull { it.mac == o0.mac } ?: o0 else o0
+            if (o0 != null) LaunchedEffect(o0.mac, vm.live) { while (vm.live) { vm.look(o0.mac); kotlinx.coroutines.delay(3_000) } }
             if (o != null) Card(onClick = { vm.open("signal", c.ppp) }, pad = PaddingValues(18.dp, 13.dp)) { Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column { Sub("Signal"); T(if (o.rx == null) "No reading" else db(o.rx) + " dBm", size = 19, w = 800, max = 1); Sub(if (!o.online) "ONU offline" else LVL.getOrElse(o.level) { "" }, color = if (!o.online || o.level == 2) pal.bad else if (o.level == 1) pal.warn else pal.ok) }
+                Column { Sub(if (vm.live) "Signal, live" else "Signal"); T(o.rx.let { if (it == null) "No reading" else db(it) + " dBm" }, size = 19, w = 800, max = 1); Sub(if (!o.online) "ONU offline" else LVL.getOrElse(o.level) { "" }, color = if (!o.online || o.level == 2) pal.bad else if (o.level == 1) pal.warn else pal.ok) }
                 Spark(d.onu!!, Modifier.weight(1f).height(52.dp)); Ic("next", tint = pal.mut, size = 20.dp)
             } }
             val i = d.net?.optJSONObject("info"); val q = i?.optJSONObject("q")
@@ -154,6 +155,9 @@ fun reminder(c: Customer) = buildString {
             UsageCard(vm, c, d.net, d.busy)
             if (!c.off && c.hasSms) Card { var sms by remember(c) { mutableStateOf(c.billSms) }
                 Toggle("Monthly bill SMS", if (sms) "Sent 5 days before the due date and on expiry" else "Off: no reminder and no expiry message", sms, me.can("edit_customer")) { n -> sms = n; vm.act("bill_sms", JSONObject().put("ppp", c.ppp).put("on", n), fail = { sms = !n; vm.say(it, true) }) } }
+
+            if (!c.off && vm.pushOn) Card { var f by remember(c.ppp, vm.follow) { mutableStateOf(c.ppp.lowercase() in vm.follow) }
+                Toggle("Tell me when online or offline", if (f) "This phone hears about it within seconds" else "Off", f, true) { n -> f = n; vm.setFollow(c.ppp, n) { f = !n } } }
 
             val L = d.ledger
             if (c.bills.isNotEmpty()) { H2("Unpaid bills"); Card { c.bills.forEachIndexed { k, b -> if (k > 0) Line(); Item("${dShort(b.from)} to ${dLong(b.to)}", "", "bill", tone = 3) { T(rs(b.amt), w = 800) } } } }

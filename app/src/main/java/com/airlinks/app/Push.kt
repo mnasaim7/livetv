@@ -17,6 +17,7 @@ import org.json.JSONObject
  */
 object Push {
     private fun saved() = Store.readData("push")?.let { runCatching { JSONObject(it) }.getOrNull() }
+    val follow: Set<String> get() = saved()?.optJSONArray("watch")?.let { a -> (0 until a.length()).map { a.optString(it).lowercase() }.toSet() } ?: emptySet()
     val on: Boolean get() = saved()?.optBoolean("on") == true && FirebaseMessagingReady
     private var FirebaseMessagingReady = false
 
@@ -55,6 +56,8 @@ object Push {
         when (d["t"]) {
             "router" -> runCatching { Watch.onRouter(c, Router(JSONObject(d["r"] ?: return))) }
             "look" -> Watch.look(c)
+            "ppp" -> Watch.onPpp(c, d["p"] ?: return, d["on"] == "1", d["at"] ?: "")
+            "onu" -> Watch.onOnu(c, d)
             "test" -> Watch.test(c)
         }
     }

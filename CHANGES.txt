@@ -1,1 +1,3 @@
-Instant notifications: the router, suspended customers and payments within a minute
+Live: users online or offline, ONUs and signal change on the screen within seconds
+Follow a customer and hear when they go online or offline
+Instant alert when a PON or the OLT goes off, or a signal drops

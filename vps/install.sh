@@ -6,7 +6,7 @@ set -euo pipefail
 LOC=/etc/nginx/snippets/onu-locations.conf; HERE=https://raw.githubusercontent.com/mnasaim7/livetv/airlinks-app/vps
 strip() { sed -i '/# airlinks-alert start/,/# airlinks-alert end/d' "$LOC"; }
 if [ "${1:-}" = remove ]; then
-  systemctl disable --now airlinks-alert 2>/dev/null || true; rm -f /etc/systemd/system/airlinks-alert.service /etc/airlinks-alert.env /usr/local/lib/airlinks-alert.py; strip; nginx -t && systemctl reload nginx; systemctl daemon-reload; echo "Removed."; exit
+  systemctl disable --now airlinks-alert 2>/dev/null || true; rm -f /etc/systemd/system/airlinks-alert.service /etc/airlinks-alert.env /etc/airlinks-live.env /usr/local/lib/airlinks-alert.py; strip; nginx -t && systemctl reload nginx; systemctl daemon-reload; echo "Removed."; exit
 fi
 [ -f "$LOC" ] || { echo "$LOC was not found. Nothing was changed."; exit 1; }
 # the secret that the billing server and this machine already share
@@ -16,6 +16,8 @@ ROUTER=${ROUTER_IP:-$(ip -4 route show 10.5.5.0/24 | grep -oP 'via \K[0-9.]+' | 
 command -v ping >/dev/null || apt-get install -y -q iputils-ping; command -v openssl >/dev/null || apt-get install -y -q openssl
 T=$(mktemp); if [ -f "$(dirname "$0")/airlinks-alert.py" ]; then cp "$(dirname "$0")/airlinks-alert.py" "$T"; else curl -fsSL "$HERE/airlinks-alert.py" -o "$T"; fi
 python3 -m py_compile "$T"; install -m 755 "$T" /usr/local/lib/airlinks-alert.py; rm -f "$T"
+L=/etc/airlinks-live.env
+[ -f "$L" ] || ( umask 077; printf 'ROS_USER=airlinks-live\nROS_PASS=%s\nOLT_IP=10.20.30.200\nOLT_COMMUNITY=%s\n' "$(openssl rand -hex 16)" "${OLT_COMMUNITY:-public}" > "$L" )
 ( umask 077; printf 'ROUTER_IP=%s\nALERT_KEY=%s\n' "$ROUTER" "$(printf 'alert|%s' "$SECRET" | sha256sum | cut -d' ' -f1)" > /etc/airlinks-alert.env )
 cat > /etc/systemd/system/airlinks-alert.service <<'U'
 [Unit]
@@ -24,6 +26,7 @@ After=network-online.target zerotier-one.service
 Wants=network-online.target
 [Service]
 EnvironmentFile=/etc/airlinks-alert.env
+EnvironmentFile=-/etc/airlinks-live.env
 ExecStart=/usr/bin/python3 -u /usr/local/lib/airlinks-alert.py
 DynamicUser=yes
 StateDirectory=airlinks-alert
@@ -46,6 +49,16 @@ location ^~ /_alert/ {
     proxy_pass http://127.0.0.1:8095/;
     proxy_http_version 1.1;
     proxy_set_header Connection "";
+    proxy_connect_timeout 3s;
+    proxy_read_timeout 60s;
+    access_log off;
+}
+location ^~ /_live/ {
+    proxy_pass http://127.0.0.1:8095/live/;
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    proxy_buffering off;
+    gzip off;
     proxy_connect_timeout 3s;
     proxy_read_timeout 60s;
     access_log off;

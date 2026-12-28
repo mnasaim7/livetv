@@ -1,5 +1,8 @@
 package com.airlinks.app
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.NumberFormat
@@ -72,7 +75,7 @@ class Customer(j: JSONObject) {
     val expiry = j.str("expiry"); val loc = j.str("loc"); val off = j.str("acct") == "discontinued"
     val discAt = j.str("disc_at"); val discBy = j.str("disc_by"); val discWhy = j.str("disc_reason"); val frozen = j.num("frozen_balance")
     val note = j.str("fu_note"); val noteDate = j.str("fu_date"); val noteBy = j.str("fu_by"); val lastBy = j.str("last_by")
-    val online: Boolean? = if (!j.has("online") || j.isNull("online")) null else j.optBoolean("online")
+    var online: Boolean? by mutableStateOf(if (!j.has("online") || j.isNull("online")) null else j.optBoolean("online"))
     val state = j.str("zstate"); val blocked = j.optBoolean("zblocked"); val uptime = j.str("uptime"); val created = j.str("created")
     val mac = j.str("mac"); val onuMac = j.str("onu_mac"); val useDay = j.str("use_day"); val useMonth = j.str("use_month")
     val hasSms = j.has("bill_sms"); val billSms = !hasSms || j.optBoolean("bill_sms", true)
@@ -113,7 +116,7 @@ class Dash(j: JSONObject) {
     val by = rows.associateBy { it.ppp.lowercase() }
     val users = j.list("users").associate { it.str("username") to it.str("name") }
     val active = rows.filter { !it.off }
-    val online = active.count { it.online == true }; val offline = active.count { it.online == false }
+    val online get() = active.count { it.online == true }; val offline get() = active.count { it.online == false }
     class Got(val c: Customer, val p: Pay)
     val got: List<Got> = active.flatMap { c -> c.pays.map { Got(c, it) } }.sortedByDescending { it.p.at }
     val gotToday = got.filter { it.p.at.take(10) == today }
@@ -121,15 +124,15 @@ class Dash(j: JSONObject) {
 }
 
 class Onu(j: JSONObject) {
-    val mac = j.str("mac"); val pon = j.optInt("pon"); val no = j.optInt("onu"); val online = j.optBoolean("online")
-    val rx = j.numOrNull("rx"); val temp = j.numOrNull("temp"); val dist = j.numOrNull("distance"); val ppp = j.str("ppp")
-    val onSince = j.str("on_since"); val offSince = j.str("off_since")
-    val level = lvl(rx)
+    val mac = j.str("mac"); val pon = j.optInt("pon"); val no = j.optInt("onu"); var online by mutableStateOf(j.optBoolean("online"))
+    var rx: Double? by mutableStateOf(j.numOrNull("rx")); val temp = j.numOrNull("temp"); val dist = j.numOrNull("distance"); val ppp = j.str("ppp")
+    val onSince = j.str("on_since"); var offSince = j.str("off_since")
+    val level get() = lvl(rx)
 }
 fun lvl(rx: Double?): Int = if (rx == null) -1 else if (rx < -27) 2 else if (rx < -25) 1 else 0
 val LVL = listOf("Good", "Weak", "Very low")
 
-class Router(j: JSONObject) {
+class Router(val j: JSONObject) {
     val state = j.str("state"); val age = j.optLong("age"); val seen = j.str("seen_at"); val fast = j.optBoolean("fast")
     val uptime = j.str("uptime").replace(Regex("(\\d+[wd])(?=\\d)"), "$1 "); val cpu = j.str("cpu"); val connected = j.optInt("connected")
     val events = j.list("events").map { it.str("down_at") to it.str("up_at") }

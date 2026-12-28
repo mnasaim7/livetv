@@ -2,6 +2,7 @@ package com.airlinks.app
 
 import android.app.Application
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -56,11 +57,46 @@ class Vm(app: Application) : AndroidViewModel(app) {
             Store.readData("me")?.let { runCatching { readMe(JSONObject(it)) } }
             Store.readData("dash")?.let { runCatching { dash = Dash(JSONObject(it)) } }
             Store.readData("onus")?.let { runCatching { readOnus(JSONObject(it)) } }
-            if (me != null) { refresh(); Watch.start(app); viewModelScope.launch { Push.sync(app, true); pushOn = Push.on } } else signOut()
+            if (me != null) { refresh(); Watch.start(app); viewModelScope.launch { Push.sync(app, true); pushOn = Push.on; follow = Push.follow } } else signOut()
         }
         viewModelScope.launch { while (true) { delay(60_000); if (me != null && visible && !loading) { runCatching { router = Router(Api.call("router")).also { Watch.onRouter(getApplication(), it) } }; if (++tick % 3 == 0) refresh(false) } } }
     }
-    var visible = false; private var tick = 0
+    @Volatile var visible = false; private var tick = 0
+
+    /* ---------- live ---------- */
+    val link = Live(this); var live by mutableStateOf(false); private set; var rev by mutableIntStateOf(0); private set
+    private var up: HashSet<String>? = null; private var rays: HashMap<String, Pair<Boolean, Double?>>? = null
+    var follow by mutableStateOf(Push.follow); private set
+    init { viewModelScope.launch { link.run() } }
+    fun quiet() { live = false; up = null; rays = null }
+    private fun lay(d: Dash?) { val u = up ?: return; d?.active?.forEach { c -> val on = c.ppp.lowercase() in u; if (c.online != null || on) c.online = on } }
+    private fun lay(l: List<Onu>) { val m = rays ?: return; l.forEach { o -> m[o.mac]?.let { (on, rx) -> if (o.online && !on) o.offSince = pkText(); o.online = on; if (rx != null) o.rx = rx } } }
+    fun hear(j: JSONObject) {
+        when (j.str("t")) {
+            "all" -> {
+                up = j.optJSONArray("ppp")?.let { a -> HashSet<String>().apply { for (i in 0 until a.length()) add(a.optString(i).lowercase()) } }
+                rays = j.optJSONObject("onu")?.let { o -> HashMap<String, Pair<Boolean, Double?>>().apply { o.keys().forEach { k -> o.optJSONArray(k)?.let { put(k, (it.optInt(0) == 1) to (if (it.isNull(1)) null else it.optDouble(1))) } } } }
+                live = up != null; lay(dash); lay(onus); j.optJSONObject("router")?.let { route(it) }
+            }
+            "ppp" -> { val k = j.str("n").lowercase(); val on = j.optInt("on") == 1; up?.let { if (on) it.add(k) else it.remove(k) }; customer(k)?.online = on
+                if (stack.lastOrNull()?.let { it.id == "customer" && it.arg.equals(k, true) } == true) viewModelScope.launch { delay(2_500); runCatching { detail(k).net = Api.call("netinfo", mapOf("ppp" to (customer(k)?.ppp ?: k))) } } }
+            "onu" -> { val m = j.str("m"); val on = j.optInt("on") == 1; val rx = j.numOrNull("rx") ?: rays?.get(m)?.second; rays?.put(m, on to rx); beam(m, on, rx) }
+            "router" -> j.optJSONObject("r")?.let { route(it) }
+        }
+        rev++
+    }
+    private fun beam(m: String, on: Boolean, rx: Double?) { onus.firstOrNull { it.mac == m }?.let { if (it.online && !on) it.offSince = pkText(); it.online = on; if (rx != null) it.rx = rx } }
+    private fun pkText() = nowPk().withNano(0).toString().replace('T', ' ')
+    private fun route(n: JSONObject) {
+        val s = n.str("state"); if (s != "on" && s != "off") return
+        val o = JSONObject(router?.j?.toString() ?: "{}"); val seen = HashSet<String>()
+        val ev = (n.list("events") + o.list("events")).filter { seen.add(it.str("down_at")) }.sortedByDescending { it.str("down_at") }.take(15)
+        o.put("state", s).put("seen_at", n.str("seen_at")).put("age", 0).put("events", org.json.JSONArray(ev)); up?.let { if (me?.locations?.contains("all") == true) o.put("connected", it.size) }
+        router = Router(o).also { Watch.onRouter(getApplication(), it) }
+    }
+    /** The open customer page asks for this ONU every few seconds */
+    suspend fun look(mac: String) { if (!live || !visible) return; val j = link.onu(mac) ?: return; val on = j.optInt("on") == 1; val rx = j.numOrNull("rx"); rays?.put(mac, on to rx); beam(mac, on, rx) }
+    fun setFollow(ppp: String, on: Boolean, fail: () -> Unit) = act("ppp_watch", JSONObject().put("ppp", ppp).put("on", on), fail = { fail(); say(it, true) }) { viewModelScope.launch { Push.sync(getApplication(), true); follow = Push.follow } }
     /** The opening screen stays a moment, and up to 2.5 seconds while fresh numbers come in */
     var starting by mutableStateOf(true); private set
     init { viewModelScope.launch { delay(1200); var n = 0; while (me != null && !locked && loading && n++ < 13) delay(100); starting = false } }
@@ -79,20 +115,20 @@ class Vm(app: Application) : AndroidViewModel(app) {
         j.optJSONArray("locations")?.takeIf { j.has("user") }?.let { a -> allLocs = (0 until a.length()).map { a.optString(it) } }
         j.optJSONObject("perm_list")?.let { p -> permList = p.keys().asSequence().map { it to p.optString(it) }.toList() }
     }
-    private fun readOnus(j: JSONObject) { onus = j.list("onus").map { Onu(it) }; onuAt = j.str("at") }
+    private fun readOnus(j: JSONObject) { val l = j.list("onus").map { Onu(it) }; lay(l); onus = l; onuAt = j.str("at") }
 
     fun login(u: String, p: String, done: (String?) -> Unit) = viewModelScope.launch {
         try {
             Api.login(u, p)
             val j = Api.call("me"); Store.saveData("me", j.toString()); readMe(j)
-            tab = "home"; stack.clear(); Watch.start(getApplication()); done(null); refresh(); Push.sync(getApplication(), true); pushOn = Push.on
+            tab = "home"; stack.clear(); Watch.start(getApplication()); done(null); refresh(); Push.sync(getApplication(), true); pushOn = Push.on; follow = Push.follow
         } catch (e: ApiError) { done(e.message) }
     }
     fun signOut() {
         viewModelScope.launch { runCatching { Api.call("logout") } ; Store.signOut() }
         Store.pass = ""; Watch.stop(getApplication())
         me = null; dash = null; onus = emptyList(); router = null; details.clear(); usage.clear(); stack.clear(); tab = "home"; error = ""; locked = false; plans = emptyList()
-        filter = "all"; query = ""; place = ""
+        filter = "all"; query = ""; place = ""; link.stop(); quiet(); follow = emptySet()
     }
 
     fun refresh(show: Boolean = true) = viewModelScope.launch {
@@ -101,7 +137,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
         val r = launch { runCatching { router = Router(Api.call("router")).also { Watch.onRouter(getApplication(), it) } } }
         val o = launch { if (me?.can("devices") == true) runCatching { val j = Api.call("onus"); Store.saveData("onus", j.toString()); readOnus(j) } }
         try {
-            val j = Api.call("dashboard"); val n = Dash(j); runCatching { Watch.onDash(getApplication(), n, me) }; dash = n; Store.saveData("dash", j.toString()); error = ""; stale = false
+            val j = Api.call("dashboard"); val n = Dash(j); runCatching { Watch.onDash(getApplication(), n, me) }; lay(n); dash = n; rev++; Store.saveData("dash", j.toString()); error = ""; stale = false
         } catch (e: ApiError) {
             if (e.code == 401) { signOut(); say("Please sign in again.", true) } else { error = e.message ?: ""; stale = dash != null }
         } catch (e: Exception) { error = "The answer from the server could not be read." }
