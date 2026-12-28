@@ -137,7 +137,7 @@ def users_now(new, first):
         if k not in old: user_event(k, v, True, first)
         elif old[k][1] != v[1]: old[k][1] = v[1]
 def users():
-    P = '=.proplist=.id,name,address'
+    P = '=.proplist=.id,name,address'; said_u = ''
     while True:
         c = None
         try:
@@ -167,10 +167,9 @@ def users():
                     elif a == '!trap': raise PermissionError(w.get('message', 'trap'))
                     elif a == '!done':
                         first = not PPP['at']; users_now(got, first); was = PPP['ok']; PPP.update(ok=True, at=int(time.time())); asked = 0; last = time.monotonic()
-                        if not was: log('users: %d connected' % len(got)); again()
+                        if not was: said_u = ''; log('users: %d connected' % len(got)); again()
         except Exception as e:
-            if PPP['ok']: log('users:', e)
-            elif isinstance(e, PermissionError): log('users:', e)
+            if str(e) != said_u: said_u = str(e); log('users:', type(e).__name__, e)
             PPP['ok'] = False
             try: c and c.k.close()
             except Exception: pass
