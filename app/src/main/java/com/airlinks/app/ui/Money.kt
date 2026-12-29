@@ -90,7 +90,7 @@ fun receiptText(r: Receipt) = "*PAYMENT RECEIVED — Airlinks Network*\n\nDear $
         if (r.renewed.isNotEmpty()) Notice(r.renewed, if (r.bad) 3 else 0, if (r.bad) "alert" else "renew")
         Card { Facts(buildList { add("Remaining balance" to if (r.left > 0) rs(r.left) else "All clear"); if (r.discount > 0) add("Discount" to rs(r.discount)); add("Received by" to r.by); add("Time" to at(r.at)) }) }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (waNumber(r.c.phone).isNotEmpty()) Btn("WhatsApp", Modifier.weight(1f), "chat", 4) { whatsapp(x, r.c.phone, receiptText(r)) }
+            if (waNumber(r.c.phone).isNotEmpty()) Btn("WhatsApp", Modifier.weight(1f), "whatsapp", 4) { whatsapp(x, r.c.phone, receiptText(r)) }
             Btn("Print", Modifier.weight(1f), "print", 4) { print = true }
             IcoBtn("share", "Share receipt", size = 54.dp) { x.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, receiptText(r)), "Share receipt")) }
         }

@@ -81,7 +81,8 @@ for _ in range(5):
 shot('k_ali2'); tap('Own locations', 1); tap('Save', 3); us = [p[1] for p in get('/posts') if p[0] == 'user_save']
 if us[-1]['username'] != 'ali' or us[-1]['perms'].get('onu_all') or not us[-1]['perms'].get('onu_view') or us[-1].get('onu_only') or us[-1]['locations'] != ['Noul Hithar', 'Jora Basti']: bad.append('ONU access of Ali saved wrong: %s' % us[-1])
 go('onus', 'dark', 3); fill(0, 'usman'); sh('input keyevent 111'); time.sleep(1.5); shot('k_onu_search')
-if 'found' not in ui(): bad.append('the ONU search shows nothing')
+x = ui()
+if 'hkn-sample-usman-20' not in x or 'Example Waqas' in x: bad.append('the ONU search shows nothing')
 # the ONU and the OLT page
 def page(t, n=12):
     for _ in range(n):
@@ -123,8 +124,8 @@ def seek(t, n=6):
     bad.append('not reached: ' + t)
 seek('Data usage graph'); time.sleep(1); shot('u_history'); g = find('Data usage graph')
 if g: sh('input tap 800 %d' % g[1]); time.sleep(1); shot('u_month_picked')
-x = ui(); m = re.search(r'text="(See the days of [^"]+)"', x)
-if m: tap(m[1], 2.5); shot('u_days'); g = find('Data usage graph'); sh('input tap 400 %d' % g[1]); time.sleep(1); m = re.search(r'text="(See the hours of [^"]+)"', ui())
+sh('input swipe 540 1500 540 1150 400'); time.sleep(1); x = ui(); m = re.search(r'text="(See the days of [^"]+)"', x)
+if m: tap(m[1], 2.5); shot('u_days'); g = find('Data usage graph'); sh('input tap 400 %d' % g[1]); time.sleep(1); sh('input swipe 540 1500 540 1150 400'); time.sleep(1); m = re.search(r'text="(See the hours of [^"]+)"', ui())
 if m: tap(m[1], 2.5); shot('u_hours')
 else: bad.append('usage does not open')
 for t, n in (('This period', 'u_period'), ('Today', 'u_today'), ('15 min', 'u_live')): tap(t, 1.5); shot(n)
@@ -167,7 +168,7 @@ sh('svc wifi disable; svc data disable'); time.sleep(3); sh('am force-stop ' + P
 if not find('Needs attention'): bad.append('no saved data offline')
 sh('svc wifi enable; svc data enable'); time.sleep(8)
 # an account that sees ONU signals only
-go('more', 'dark', 4); seek('Log out', 8); tap('Log out', 2); shot('o_ask'); b = [m for m in re.finditer(r'<node [^>]*text="Log out"[^>]*?>', ui())]; a = list(map(int, re.findall(r'\d+', re.search(r'bounds="([^"]+)"', b[-1][0])[1]))); sh('input tap %d %d' % ((a[0] + a[2]) // 2, (a[1] + a[3]) // 2)); time.sleep(4); shot('o_login')
+go('more', 'dark', 4); [(sh('input swipe 540 1600 540 600 300'), time.sleep(.6)) for _ in range(3)]; tap('Log out', 2); shot('o_ask'); b = [m for m in re.finditer(r'<node [^>]*text="Log out"[^>]*?>', ui())]; a = list(map(int, re.findall(r'\d+', re.search(r'bounds="([^"]+)"', b[-1][0])[1]))); sh('input tap %d %d' % ((a[0] + a[2]) // 2, (a[1] + a[3]) // 2)); time.sleep(4); shot('o_login')
 fill(0, 'line', 12); fill(1, 'test1234', 12); sh('input keyevent 111'); time.sleep(1); tap('Log in', 7); shot('o_solo')
 if not find('ONU signal'): bad.append('the ONU-only account does not open its page')
 fill(0, 'test'); sh('input keyevent 111'); time.sleep(1.5); shot('o_search'); go('home', 'dark', 2); shot('o_nohome'); go('customer|' + C, 'dark', 2); shot('o_nocustomer')
