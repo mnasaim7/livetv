@@ -34,9 +34,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 
-val TABS = listOf(Triple("home", "home", "Home"), Triple("customers", "users", "Customers"), Triple("collect", "cash", "Collect"), Triple("network", "onu", "Network"), Triple("more", "more", "More"))
+val TABS = listOf(Triple("home", "home", "Home"), Triple("customers", "users", "Customers"), Triple("collect", "cash", "Collect"), Triple("network", "air", "Network"), Triple("more", "more", "More"))
 
 @Composable fun Root(vm: Vm, unlock: () -> Unit) {
     Box(Modifier.fillMaxSize().background(pal.bg)) {
@@ -44,6 +45,7 @@ val TABS = listOf(Triple("home", "home", "Home"), Triple("customers", "users", "
             vm.starting -> { }
             vm.me == null -> { when (vm.stack.lastOrNull()?.id) { "portal" -> Web(vm, vm.stack.last()); "update" -> { BackHandler { vm.back() }; UpdateScreen(vm) }; else -> Login(vm) } }
             vm.locked -> Lock(vm, unlock)
+            vm.me?.onuOnly == true -> { val s = vm.stack.lastOrNull()?.takeIf { it.id in SOLO }; BackHandler(s != null) { vm.back() }; if (s != null) Box(Modifier.fillMaxSize().imePadding()) { Screen(vm, s) } else Onus(vm, "", solo = true) }
             else -> Shell(vm)
         }
         AnimatedVisibility(vm.starting, enter = EnterTransition.None, exit = fadeOut(tween(320))) { Opening(if (vm.me == null) "Starting" else "Loading your customers") }
@@ -54,15 +56,16 @@ val TABS = listOf(Triple("home", "home", "Home"), Triple("customers", "users", "
     }
 }
 
+private val WITH_NAV = listOf("customer", "onus", "signal", "alerts")
 @Composable private fun Shell(vm: Vm) {
     val w = LocalConfiguration.current.screenWidthDp; val rail = w >= 600; val two = w >= 900 && vm.tab == "customers"
     val holder = rememberSaveableStateHolder(); val top = vm.stack.lastOrNull()
     BackHandler(top != null || vm.tab != "home") { vm.back() }
-    val nav = !rail && top == null && !WindowInsets.isImeVisible
+    val nav = !rail && (top == null || top.id in WITH_NAV && LocalConfiguration.current.screenHeightDp >= 700) && !WindowInsets.isImeVisible
     Row(Modifier.fillMaxSize().imePadding()) {
         if (rail) Rail(vm)
         Box(Modifier.weight(1f)) {
-            CompositionLocalProvider(LocalBottom provides if (nav) 84.dp else 0.dp) { Row(Modifier.fillMaxSize()) {
+            CompositionLocalProvider(LocalBottom provides if (nav) 104.dp else 0.dp) { Row(Modifier.fillMaxSize()) {
                 if (two) Box(Modifier.weight(.8f)) { holder.SaveableStateProvider("t-customers") { Customers(vm) } }
                 Box(Modifier.weight(1f)) {
                     if (two && top == null) Box(Modifier.fillMaxSize(), Alignment.Center) { Empty("Choose a customer", "The details open here.") }
@@ -100,19 +103,30 @@ val TABS = listOf(Triple("home", "home", "Home"), Triple("customers", "users", "
     else -> Home(vm)
 }
 
+/** The bottom menu: a bar with a dip, and the round Collect button sits in it */
 @Composable private fun Bottom(vm: Vm, m: Modifier) = Box(m.fillMaxWidth()) {
-    Box(Modifier.matchParentSize().padding(top = 20.dp).lift(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), 14.dp).clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(pal.card))
-    Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 6.dp, end = 6.dp, bottom = 8.dp), verticalAlignment = Alignment.Bottom) {
-        TABS.forEach { (id, ic, t) ->
-            val on = vm.tab == id; val pay = id == "collect"
-            Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Tab) { if (pay) vm.open("collect") else vm.goTab(id) }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                if (pay) Box(Modifier.lift(RoundedCornerShape(21.dp), 9.dp).size(58.dp).clip(RoundedCornerShape(21.dp)).background(pal.hero), Alignment.Center) { Ic(ic, size = 27.dp, tint = Color.White) }
-                else Box(Modifier.size(56.dp, 30.dp).clip(CircleShape).background(if (on) pal.soft else Color.Transparent), Alignment.Center) { Ic(ic, tint = if (on) pal.btx else pal.mut) }
-                Fit(t, 12, 700, if (on || pay) pal.btx else pal.mut)
-                Spacer(Modifier.height(2.dp))
+    val fill = pal.card; val edge = pal.line
+    Canvas(Modifier.matchParentSize()) {
+        val u = 1.dp.toPx(); val w = size.width; val c = w / 2; val y = 28 * u; val r = 24 * u; val h = size.height + 4 * u
+        val p = Path().apply {
+            moveTo(-2 * u, h); lineTo(-2 * u, y + r); quadraticTo(-2 * u, y, r, y); lineTo(c - 58 * u, y)
+            cubicTo(c - 44 * u, y, c - 42 * u, y + 6 * u, c - 39 * u, y + 14 * u)
+            cubicTo(c - 31 * u, y + 48 * u, c + 31 * u, y + 48 * u, c + 39 * u, y + 14 * u)
+            cubicTo(c + 42 * u, y + 6 * u, c + 44 * u, y, c + 58 * u, y)
+            lineTo(w - r, y); quadraticTo(w + 2 * u, y, w + 2 * u, y + r); lineTo(w + 2 * u, h); close()
+        }
+        drawPath(p, fill); drawPath(p, edge, style = Stroke(1.2f * u))
+    }
+    Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 4.dp, end = 4.dp, top = 30.dp, bottom = 6.dp), verticalAlignment = Alignment.Bottom) {
+        TABS.forEach { (id, ic, t) -> val on = vm.tab == id; val pay = id == "collect"
+            Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Tab) { if (pay) vm.open("collect") else vm.goTab(id) }.heightIn(min = 62.dp).padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
+                if (!pay) { Ic(ic, size = 25.dp, tint = if (on) pal.btx else pal.mut); Spacer(Modifier.height(3.dp)) }
+                Fit(t, 12, if (on || pay) 800 else 600, if (pay) pal.ink else if (on) pal.btx else pal.mut)
+                Box(Modifier.padding(top = 2.dp, bottom = 3.dp).size(5.dp).clip(CircleShape).background(if (on && !pay) pal.btx else Color.Transparent))
             }
         }
     }
+    Box(Modifier.align(Alignment.TopCenter).size(60.dp).lift(CircleShape, 8.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF3B7BFF), Color(0xFF1D4FD8)))).clickable(role = Role.Button, onClickLabel = "Collect payment") { vm.open("collect") }, Alignment.Center) { Ic("cash", size = 28.dp, tint = Color.White) }
 }
 @Composable private fun Rail(vm: Vm) = Column(Modifier.fillMaxHeight().background(pal.card).statusBarsPadding().navigationBarsPadding().width(96.dp).verticalScroll(rememberScrollState()).padding(vertical = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
     Box(Modifier.size(56.dp).clip(RoundedCornerShape(20.dp)).background(pal.hero), Alignment.Center) { Image(painterResource(R.drawable.ic_stat), null, Modifier.size(36.dp)) }
@@ -170,23 +184,28 @@ val TABS = listOf(Triple("home", "home", "Home"), Triple("customers", "users", "
     val d = vm.dash; val me = vm.me ?: return; val r = vm.router
     val al = remember(d, vm.onus, r, vm.rev) { alerts(d, vm.onus, r, me) }; val newest = al.firstOrNull()?.at?.toString() ?: ""
     Column {
-        Bar("Airlinks Network", fullToday()) { IcoBtn("bell", "Notifications", dot = newest.isNotEmpty() && newest > vm.seen) { vm.open("alerts") } }
+        val w = LocalConfiguration.current; Bar("Airlinks Network", fullToday(), beside = if (vm.live && w.screenWidthDp * 1f / w.fontScale >= 385) ({ LiveTag() }) else null) {
+            IcoBtn("bell", "Notifications", dot = newest.isNotEmpty() && newest > vm.seen) { vm.open("alerts") }
+            if (w.screenWidthDp >= 350) IcoBtn("search", "Search customers") { vm.wantSearch = true; vm.goTab("customers") }
+        }
         Page(pull = { vm.refresh() }, busy = vm.loading && d != null, wide = 760.dp) {
             UpdateNote(vm); StaleNote(vm)
             if (d == null) { if (vm.error.isEmpty()) Loading("Loading your customers") else Btn("Try again", icon = "renew") { vm.refresh() }; return@Page }
-            Hero(d, r)
-            if (me.can("see_amounts") && me.can("collections")) Card(pad = PaddingValues(18.dp, 14.dp), onClick = { vm.open("collections") }) {
-                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Column(Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) { Sub("Collected today"); Box(Modifier.clip(CircleShape).clickable(onClickLabel = "Show or hide amounts") { vm.toggleMoney() }.padding(8.dp)) { Ic(if (vm.hide) "eyeoff" else "eye", size = 18.dp, tint = pal.mut, desc = "Show or hide amounts") } }
-                        T(money(vm, d.gotToday.sumOf { it.p.amt }), size = 28, w = 800, max = 1)
+            Hero(vm, d, r)
+            if (me.can("see_amounts") && me.can("collections")) Card(onClick = { vm.open("collections") }) {
+                Row(Modifier.height(IntrinsicSize.Min).padding(16.dp, 12.dp)) {
+                    val note: @Composable (Int?, String, String) -> Unit = { up, than, other -> if (up == null) Sub(other, max = 1) else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) { val c = if (up < 0) pal.warn else pal.ok; Ic(if (up < 0) "fall" else "trend", tint = c, size = 16.dp); Fit((if (up < 0) "−" else "+") + "${kotlin.math.abs(up)}% $than", 13, 700, c) } }
+                    Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
+                        Row(Modifier.height(24.dp), verticalAlignment = Alignment.CenterVertically) { Sub("Collected today", Modifier.weight(1f), 1); Box(Modifier.requiredSize(40.dp).clip(CircleShape).clickable(onClickLabel = "Show or hide amounts") { vm.toggleMoney() }, Alignment.Center) { Ic(if (vm.hide) "eyeoff" else "eye", size = 19.dp, tint = pal.mut, desc = "Show or hide amounts") } }
+                        Fit(money(vm, d.gotToday.sumOf { it.p.amt }), 23, 800, pal.ink); note(d.dayUp, "vs yesterday", plural(d.gotToday.size, "payment"))
                     }
-                    Column(horizontalAlignment = Alignment.End) { Sub("This month"); T(money(vm, d.got.sumOf { it.p.amt }), size = 17, w = 800, color = pal.ok, max = 1) }
+                    Box(Modifier.padding(horizontal = 10.dp).width(1.dp).fillMaxHeight().background(pal.line))
+                    Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) { Row(Modifier.height(24.dp), verticalAlignment = Alignment.CenterVertically) { Sub("This month", max = 1) }; Fit(money(vm, d.got.sumOf { it.p.amt }), 23, 800, pal.ink); note(d.monthUp, "vs last month", plural(d.got.size, "payment")) }
                 }
             }
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-                val q = buildList { if (me.can("pay")) add(Triple("cash", "Collect", 1)); if (me.can("renew")) add(Triple("renew", "Renew", 0)); if (me.can("add_customer")) add(Triple("plus", "Add new", 0)); if (me.can("devices")) add(Triple("onu", "ONU signal", 0)) }
-                q.forEach { (ic, t, tone) -> Quick(ic, t, tone, Modifier.weight(1f)) { when (ic) { "cash" -> vm.open("collect"); "renew" -> vm.open("renew"); "plus" -> vm.open("new"); else -> vm.open("onus") } } }
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp)) {
+                val q = buildList { if (me.can("pay")) add(Triple("cash", "Collect", Color(0xFF17693F))); if (me.can("renew")) add(Triple("renew", "Renew", pal.brand)); if (me.can("add_customer")) add(Triple("plus", "Add customer", pal.brand)); if (me.onuSee) add(Triple("onu", "ONU signal", Teal)) }
+                q.forEach { (ic, t, c) -> Tile(ic, t, c, Color.White, Modifier.weight(1f), Color.White.copy(alpha = .16f)) { when (ic) { "cash" -> vm.open("collect"); "renew" -> vm.open("renew"); "plus" -> vm.open("new"); else -> vm.open("onus") } } }
             }
             H2("Needs attention")
             Card {
@@ -203,21 +222,23 @@ val TABS = listOf(Triple("home", "home", "Home"), Triple("customers", "users", "
 }
 @Composable fun money(vm: Vm, v: Double) = if (vm.hide) "Rs ••••" else rs(v)
 @Composable fun StaleNote(vm: Vm) { if (vm.error.isNotEmpty()) Notice(if (vm.stale) "${vm.error}. Showing the data from ${at(vm.dash?.at ?: "")}." else vm.error, if (vm.stale) 2 else 3, action = "Retry") { vm.refresh() } else if (vm.dash?.warning?.isNotEmpty() == true) Notice("The network did not answer, so names and expiry dates are from the last check. Balances are correct.", 2) }
-@Composable private fun Quick(ic: String, t: String, tone: Int, m: Modifier, on: () -> Unit) = Column(m.clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = on).padding(vertical = 4.dp), Arrangement.spacedBy(7.dp), Alignment.CenterHorizontally) { Badge(icon = ic, tone = tone, size = 56.dp); Fit(t, 13, 700, pal.ink) }
-
-@Composable private fun Hero(d: Dash, r: Router?) {
-    val off = r?.state == "off"; val all = d.active.size; val s = RoundedCornerShape(28.dp)
-    val br = if (off) Brush.linearGradient(listOf(Color(0xFFE0475E), Color(0xFFA5142C))) else pal.hero
-    Row(Modifier.fillMaxWidth().lift(s, 12.dp).clip(s).background(br).padding(20.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-        Box(Modifier.size(108.dp).semantics { contentDescription = "${d.online} of $all customers online" }, Alignment.Center) {
-            Canvas(Modifier.fillMaxSize().padding(6.dp)) { val st = Stroke(11.dp.toPx(), cap = StrokeCap.Round); drawCircle(Color.White.copy(alpha = .22f), style = st); if (all > 0 && d.online > 0) drawArc(Color.White, -90f, 360f * d.online / all, false, Offset.Zero, Size(size.width, size.height), style = st) }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) { T("${d.online}", size = 28, w = 800, color = Color.White, max = 1); T("online", size = 13, w = 600, color = Color.White, max = 1, tight = true) }
+@Composable private fun Hero(vm: Vm, d: Dash, r: Router?) {
+    val off = r?.state == "off"; val all = d.active.size; val s = RoundedCornerShape(20.dp); val part = if (all > 0) d.online.toFloat() / all else 0f
+    val cut = if (off) null else cuts(vm.onus, 12).firstOrNull(); val weak = !off && (cut != null || all > 0 && d.live && part < .6f)
+    val br = if (off) Brush.linearGradient(listOf(Color(0xFFC93247), Color(0xFF96122A))) else pal.hero; val soft = Color(0xFFE3EBFF); val big = LocalDensity.current.fontScale > 1.25f
+    Row(Modifier.fillMaxWidth().lift(s, 10.dp).clip(s).background(br).border(1.dp, Color.White.copy(alpha = .2f), s).clickable(onClickLabel = "Open network") { vm.goTab("network") }.padding(16.dp), Arrangement.spacedBy(15.dp), Alignment.CenterVertically) {
+        Box(Modifier.size(if (big) 124.dp else 112.dp).semantics { contentDescription = "${d.online} of $all customers online" }, Alignment.Center) {
+            val c = if (off) Color.White else if (weak) Color(0xFFFFA033) else Color(0xFF6BE3A4)
+            Canvas(Modifier.fillMaxSize().padding(5.dp)) { val st = Stroke(9.dp.toPx(), cap = StrokeCap.Round); drawCircle(Color.White.copy(alpha = .2f), style = st); if (part > 0f) drawArc(c, -90f, 360f * part, false, Offset.Zero, Size(size.width, size.height), style = st) }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) { T("${d.online}", size = 27, w = 800, color = Color.White, max = 1); T("of $all", size = 12, w = 600, color = soft, max = 1, tight = true); if (!big) T("${(part * 100).toInt()}%", size = 12, w = 600, color = soft, max = 1, tight = true) }
         }
-        Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
-            T(when (r?.state) { "on" -> "Internet is working"; "off" -> "Router is offline"; else -> "$all customers" }, size = 19, w = 800, color = Color.White, tight = true)
-            if (r?.state == "on") T(if (r.fast && r.uptime.isNotEmpty()) "Router on for ${r.uptime}" else "Checked ${durS(r.age)} ago", size = 14, color = Color.White, max = 2)
-            if (off) time(r!!.seen)?.let { T("No signal since ${at(it)}", size = 14, color = Color.White) }
-            T("${plural(d.offline, "customer")} offline", size = 14, color = Color.White, max = 2)
+        Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
+            T("Network status", size = 13, color = soft, max = 1)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { T(if (off) "Router offline" else if (weak) "Degraded" else if (r?.state == "on") "Online" else "Not known", Modifier.weight(1f, false), 21, 800, Color.White); Ic(if (off || weak) "alert" else if (r?.state == "on") "check" else "clock", tint = if (weak) Color(0xFFFFB45C) else Color.White) }
+            T("${d.online} online, ${d.offline} offline", size = 14, color = Color.White, max = 2)
+            if (off) time(r!!.seen)?.let { T("No signal since ${at(it)}", size = 13, color = Color.White) }
+            else { T(if (vm.live) "Live, updating now" else time(d.at)?.let { "Checked at ${clock(it)}" } ?: "", size = 13, color = soft, max = 1); if (cut == null && r?.state == "on" && r.fast && r.uptime.isNotEmpty()) T("Router on for ${r.uptime}", size = 13, color = soft, max = 2) }
+            if (cut != null) { val q = RoundedCornerShape(9.dp); Row(Modifier.padding(top = 4.dp).clip(q).background(Color(0xFF3D2B12)).border(1.dp, Color(0xFFB8752B), q).padding(horizontal = 9.dp, vertical = 5.dp), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) { Ic("alert", tint = Color(0xFFFFC883), size = 15.dp); Fit("Possible fiber cut, PON ${cut.pon}", 13, 700, Color(0xFFFFC883)) } }
         }
     }
 }

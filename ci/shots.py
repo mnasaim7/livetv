@@ -58,7 +58,7 @@ for i, (n, size, den, k) in enumerate(SIZES):
         else: go(g, 'dark' if (i + j) % 3 == 1 else 'light', 2.6 if '|' in g else 1.8)
         shot('%s_%s' % (n, s))
 sh('settings put system font_scale 1.0; wm size 1080x2340; wm density 420'); time.sleep(3)
-for s, g in [('renew', 'renew|' + C), ('new', 'new'), ('edit', 'edit|' + C), ('collections', 'collections'), ('cash', 'cash'), ('staff', 'staff'), ('staffedit', 'staffedit'), ('settings', 'settings'), ('onus', 'onus'), ('pick', 'collect'), ('portal', 'portal'), ('longname', 'customer|' + L), ('disc', 'customer|%s')]: go(g % DISC if '%s' in g else g, 'light', 3); shot('z_' + s)
+for s, g in [('renew', 'renew|' + C), ('new', 'new'), ('edit', 'edit|' + C), ('collections', 'collections'), ('cash', 'cash'), ('staff', 'staff'), ('staffedit', 'staffedit'), ('settings', 'settings'), ('onus', 'onus'), ('alerts', 'alerts'), ('pick', 'collect'), ('portal', 'portal'), ('longname', 'customer|' + L), ('disc', 'customer|%s')]: go(g % DISC if '%s' in g else g, 'light', 3); shot('z_' + s)
 # keyboard with a form
 go('edit|' + C, wait=2.5); fill(1, '1'); shot('t_form_keyboard'); sh('input keyevent 111'); time.sleep(.5)
 # real taps
@@ -70,7 +70,18 @@ tap('Print', 2); shot('t_print'); sh('input keyevent 4'); time.sleep(1)
 urllib.request.urlopen('http://127.0.0.1:8099/api.php?action=expire'); go('customer|' + C, wait=4); tap('More options', 1.5); shot('t_menu'); tap('Follow-up note', 1.5); shot('t_note')
 if not [p for p in get('/posts') if p[0] == 'login'][2:]: bad.append('did not sign in again after the session ended')
 sh('input keyevent 4'); time.sleep(.8); sh('input keyevent 4'); go('signal|' + C, wait=3); sh('input tap 700 1300'); time.sleep(1); shot('t_signal_touch')
-go('customers', wait=2); fill(0, 'afzaal'); time.sleep(1.5); shot('t_search')
+go('customers', 'dark', wait=2); fill(0, 'afzaal'); time.sleep(1.5); shot('t_search')
+for s, g in [('home', 'home'), ('customers', 'customers'), ('customer', 'customer|' + C), ('collect', 'collect|jora-test-bilal'), ('signal', 'signal|jora-test-bilal'), ('network', 'network'), ('onus', 'onus'), ('alerts', 'alerts'), ('more', 'more'), ('settings', 'settings'), ('staff', 'staff'), ('staffedit', 'staffedit')]: go(g, 'dark', 3); shot('k_' + s)
+tap('ONU signal only', 1.5); shot('k_staff_onu'); fill(0, 'Bilal'); fill(1, 'bilal'); fill(2, 'pass12'); sh('input keyevent 111'); time.sleep(1); tap('Save', 3); us = [p[1] for p in get('/posts') if p[0] == 'user_save']; print('STAFF', us)
+if not us or us[-1].get('onu_only') is not True or [k for k, v in us[-1]['perms'].items() if v] != ['onu_view', 'onu_all'] or len(us[-1]['locations']) != 6: bad.append('ONU-only account saved wrong')
+go('staff', 'dark', 3); tap('Ali', 3); shot('k_ali')
+for _ in range(5):
+    if (find('None') or (0, 9999))[1] < 1700: break
+    sh('input swipe 540 1600 540 1000 400'); time.sleep(1)
+shot('k_ali2'); tap('Own locations', 1); tap('Save', 3); us = [p[1] for p in get('/posts') if p[0] == 'user_save']
+if us[-1]['username'] != 'ali' or us[-1]['perms'].get('onu_all') or not us[-1]['perms'].get('onu_view') or us[-1].get('onu_only') or us[-1]['locations'] != ['Noul Hithar', 'Jora Basti']: bad.append('ONU access of Ali saved wrong: %s' % us[-1])
+go('onus', 'dark', 3); fill(0, 'usman'); sh('input keyevent 111'); time.sleep(1.5); shot('k_onu_search')
+if 'found' not in ui(): bad.append('the ONU search shows nothing')
 # the ONU and the OLT page
 def page(t, n=12):
     for _ in range(n):
@@ -154,5 +165,14 @@ sh('am start -W -n ' + A); time.sleep(7); shot('v_after')
 if not find('Needs attention'): bad.append('not signed in after the update')
 sh('svc wifi disable; svc data disable'); time.sleep(3); sh('am force-stop ' + P); sh('am start -W -n ' + A); time.sleep(7); shot('t_offline')
 if not find('Needs attention'): bad.append('no saved data offline')
-sh('svc wifi enable; svc data enable')
+sh('svc wifi enable; svc data enable'); time.sleep(8)
+# an account that sees ONU signals only
+go('more', 'dark', 4); seek('Log out', 8); tap('Log out', 2); shot('o_ask'); b = [m for m in re.finditer(r'<node [^>]*text="Log out"[^>]*?>', ui())]; a = list(map(int, re.findall(r'\d+', re.search(r'bounds="([^"]+)"', b[-1][0])[1]))); sh('input tap %d %d' % ((a[0] + a[2]) // 2, (a[1] + a[3]) // 2)); time.sleep(4); shot('o_login')
+fill(0, 'line', 12); fill(1, 'test1234', 12); sh('input keyevent 111'); time.sleep(1); tap('Log in', 7); shot('o_solo')
+if not find('ONU signal'): bad.append('the ONU-only account does not open its page')
+fill(0, 'test'); sh('input keyevent 111'); time.sleep(1.5); shot('o_search'); go('home', 'dark', 2); shot('o_nohome'); go('customer|' + C, 'dark', 2); shot('o_nocustomer')
+if find('Total due') or find('Needs attention'): bad.append('the ONU-only account reaches other pages')
+go('signal|' + C, 'dark', 4); shot('o_signal'); go('settings', 'dark', 2); shot('o_settings')
+w = get('/asked'); print('ASKED', w)
+if set(w) - {'me', 'router', 'onus', 'onu', 'live_link', 'push_info'}: bad.append('the ONU-only account asked for %s' % w)
 c = sh('logcat -d -b crash'); print('CRASH LOG:', c[-6000:]); print('PROBLEMS:', bad); open('shots/result.json', 'w').write(json.dumps(dict(bad=bad, crash=c[-6000:]))); sys.exit(1 if bad or P in c else 0)

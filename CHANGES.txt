@@ -1,3 +1,4 @@
-Live: users online or offline, ONUs and signal change on the screen within seconds
-Follow a customer and hear when they go online or offline
-Instant alert when a PON or the OLT goes off, or a signal drops
+New dark look for the whole app; the light look is in Settings
+New home page with the network status, and a new bottom menu
+Search ONUs by full name or PPP name, and the PPPoE name on every page
+Give a staff member only the ONU signals, or the ONUs of all locations

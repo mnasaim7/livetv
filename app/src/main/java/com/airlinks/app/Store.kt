@@ -28,8 +28,8 @@ object Store {
     var pass: String get() = open("p"); set(v) = lock("p", v)
     var cookie: String get() = open("c"); set(v) = lock("c", v)
 
-    /** system, light or dark */
-    var theme: String get() = sp.getString("theme", "system")!!; set(v) = sp.edit().putString("theme", v).apply()
+    /** system, light or dark; dark until somebody chooses */
+    var theme: String get() = sp.getString("theme", "dark")!!; set(v) = sp.edit().putString("theme", v).apply()
     var appLock: Boolean get() = sp.getBoolean("lock", false); set(v) = sp.edit().putBoolean("lock", v).apply()
     var hideMoney: Boolean get() = sp.getBoolean("hide", false); set(v) = sp.edit().putBoolean("hide", v).apply()
     var alertsSeen: String get() = sp.getString("seen", "")!!; set(v) = sp.edit().putString("seen", v).apply()

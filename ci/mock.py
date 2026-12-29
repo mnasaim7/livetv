@@ -7,8 +7,8 @@ NOW = lambda: D.datetime.utcnow() + D.timedelta(hours=5)
 F = lambda t: t.strftime('%Y-%m-%d %H:%M:%S')
 LOC = [('Noul Hithar', 'noul-'), ('Jora Basti', 'jora-'), ('Hari Ke Noul', 'hkn-'), ('Joian Hithar', 'joian-'), ('Olakh Hithar', 'olakh-'), ('Other', '')]
 A = 'Usman Bilal Irfan Kashif Naeem Tahir Riasat Buta Waqas Hamza Adnan Farhan Sajid Imran Rizwan Zahid Asif Nadeem Akram Salman'.split(); B = 'Sample Test Demo Example Trial'.split()
-PERMS = {'pay': 'Record payments', 'discount': 'Give discounts', 'extra': 'Add extra charges / extend service', 'edit_payment': 'Edit or delete payments', 'renew': 'Renew connections', 'renew_reverse': 'Undo a renewal', 'block': 'Block / unblock connections', 'add_customer': 'Add new customers', 'edit_customer': 'Edit customers (name, PPP, package)', 'reset_mac': 'Reset MAC address', 'devices': 'Open customer ONU / router pages', 'discontinue': 'Discontinue / reactivate', 'see_amounts': 'See totals (collections, pending)', 'collections': 'Collections page and reports', 'export': 'Export to Excel/CSV', 'staff_cash': 'Receive cash from staff', 'users': 'Manage staff accounts'}
-SESS, POSTS, rows, onus = set(), [], [], []
+PERMS = {'pay': 'Record payments', 'discount': 'Give discounts', 'extra': 'Add extra charges / extend service', 'edit_payment': 'Edit or delete payments', 'renew': 'Renew connections', 'renew_reverse': 'Undo a renewal', 'block': 'Block / unblock connections', 'add_customer': 'Add new customers', 'edit_customer': 'Edit customers (name, PPP, package)', 'reset_mac': 'Reset MAC address', 'devices': 'Open customer ONU / router pages', 'onu_view': 'See ONU signal and history', 'onu_all': 'ONUs of all locations', 'discontinue': 'Discontinue / reactivate', 'see_amounts': 'See totals (collections, pending)', 'collections': 'Collections page and reports', 'export': 'Export to Excel/CSV', 'staff_cash': 'Receive cash from staff', 'users': 'Manage staff accounts'}
+SESS, POSTS, rows, onus = {}, [], [], []
 NET = dict(state='on', down=None, ev=[], live=True)
 def build():
     now = NOW(); mac = lambda i, j: 'B4:54:59:%02X:%02X:%02X' % (i // 256, i % 256, j)
@@ -19,7 +19,7 @@ def build():
         pays = [[1000 + i, price, ['mnasaim', 'ali', 'sajid'][i % 3], F(now - D.timedelta(hours=i % 60, minutes=i)), 'cash' if i % 2 else '']] if months == 0 else []
         rows.append(dict(ppp=ppp, name=n, phone='+92300%07d' % (i * 7919 % 10**7) if i != 9 else '', package='%d Mbps' % (3 + i % 6), expiry=due.strftime('%Y-%m-%d'), loc=l, in_panel=True, acct='active' if i < 199 else 'discontinued', disc_at=F(now) if i >= 199 else None, disc_by='ali', disc_reason='Moved house', fu_note='Will pay after salary' if i == 5 else '', fu_date=now.strftime('%Y-%m-%d') if i == 5 else None, fu_by='ali', last_by='ali', pays=pays, online=online or i == 4, zstate=st, zdays=5, zblocked=i == 50, uptime='3d 4h', created='2025-04-06T11:28:29.000Z', mac=mac(i, 2), onu_mac=mac(i, 1), use_day='1.2 GB', use_month='61 GB', bill_sms=i % 7 != 0, price=price, status='paid' if months == 0 else 'unpaid', current_due=price, current_balance=price if months else 0, current_paid=0, carry_forward=price * max(0, months - 1), grand_total=tot, frozen_balance=price, months_pending=months, oldest_unpaid='', advance=0, last_paid_at=F(now - D.timedelta(days=20)), last_paid_amount=price, start_month='2026-03', cycle_day=due.day, cycle_from=start.strftime('%Y-%m-%d'), cycle_to=due.strftime('%Y-%m-%d'), oldest_from='', days_overdue=0, bills=[[(start - D.timedelta(days=30 * k)).strftime('%Y-%m-%d'), (due - D.timedelta(days=30 * k)).strftime('%Y-%m-%d'), price] for k in range(months)]))
         pon = 1 + i % 4; cut = pon == 4 and i % 3 == 1
-        onus.append(dict(mac=mac(i, 1), pon=pon, onu=1 + i // 4, online=online and not cut, rx=[-19.4, -21.3, -23.8, -25.6, -21.9, -20.2][i % 6] if i % 37 != 4 else -28.6, tx=2.1, temp=38.2, signal_at=F(now), distance=400 + i * 13, ports='', on_since=F(now - D.timedelta(hours=30)), off_since=F(now - D.timedelta(hours=1, minutes=10 + i % 3)) if cut else F(now - D.timedelta(hours=5 + i)), ppp=ppp if i % 20 != 19 else None, manual=False, seen_at=F(now)))
+        onus.append(dict(mac=mac(i, 1), pon=pon, onu=1 + i // 4, online=online and not cut, rx=[-19.4, -21.3, -23.8, -25.6, -21.9, -20.2][i % 6] if i % 37 != 4 else -28.6, tx=2.1, temp=38.2, signal_at=F(now), distance=400 + i * 13, ports='', on_since=F(now - D.timedelta(hours=30)), off_since=F(now - D.timedelta(hours=1, minutes=10 + i % 3)) if cut else F(now - D.timedelta(hours=5 + i)), ppp=ppp if i % 20 != 19 else None, name=n if i % 20 != 19 else '', loc=l, manual=False, seen_at=F(now)))
 WATCH, LIVE = [], []
 build(); EV0 = [dict(down_at=F(NOW() - D.timedelta(hours=14, minutes=14)), up_at=F(NOW() - D.timedelta(hours=14)))]
 def ledger(ppp):
@@ -41,11 +41,13 @@ def usage(f, t):
     elif d > 2: p = ser(a, 24, 60, 4e8)
     else: p = ser(a, 12, 5, 4e7)
     return dict(points=p, up=sum(r[1] for r in p), down=sum(r[2] for r in p))
-def answer(a, q, b):
+LINE = dict(username='line', name='Bilal, line man', role='standard', locations=[l for l, _ in LOC], perms={k: k in ('onu_view', 'onu_all') for k in PERMS}, onu_only=True); ASKED = []
+def answer(a, q, b, who='mnasaim'):
     now = NOW(); ppp = (q.get('ppp') or [''])[0] or b.get('ppp', '')
     user = dict(username='mnasaim', name='Administrator', role='superadmin', locations=['all'], perms={k: True for k in PERMS})
-    if a == 'me': return dict(user=user, locations=[l for l, _ in LOC], perm_list=PERMS)
-    if a == 'dashboard': return dict(month=now.strftime('%Y-%m'), today=now.strftime('%Y-%m-%d'), generated_at=F(now), warning='', rows=rows, trend=[], users=[user, dict(username='ali', name='Ali'), dict(username='sajid', name='Sajid')], net_live=NET['live'])
+    if who == 'line': ASKED.append(a)
+    if a == 'me': return dict(user=LINE if who == 'line' else user, locations=[l for l, _ in LOC], perm_list=PERMS)
+    if a == 'dashboard': return dict(month=now.strftime('%Y-%m'), today=now.strftime('%Y-%m-%d'), generated_at=F(now), warning='', rows=rows, trend=[], last_month_got=61000, users=[user, dict(username='ali', name='Ali'), dict(username='sajid', name='Sajid')], net_live=NET['live'])
     if a == 'router': return dict(state=NET['state'], age=24, seen_at=F(NET['down'] or now), since=F(now), fast=True, name='main', uptime='3w2d04:05:06', cpu='7', version='7', connected=183, events=NET['ev'] + EV0)
     if a == 'onus': return dict(onus=onus, at=F(now - D.timedelta(minutes=2)), stale=False)
     if a == 'onu': h, o = hist(); return dict(onu=dict(next((x for x in onus if x['ppp'] == ppp), onus[0]), rx=-30.9), hist=h, off=o, at=F(now), stale=False)
@@ -60,7 +62,7 @@ def answer(a, q, b):
     if a == 'live_link': return dict(url='http://10.0.2.2:8099/live/', q='e=1&l=all&d=1&s=x')
     if a == 'plans': return dict(plans=[dict(id='p1', name='3 Mbps', price=1000), dict(id='p2', name='5 Mbps', price=1500), dict(id='p3', name='8 Mbps', price=2000)])
     if a == 'staff_cash': return dict(staff=[dict(username='ali', name='Ali', month=96000, collected=400000, handed=386000, in_hand=14000, last_handover=F(now)), dict(username='sajid', name='Sajid', month=41000, collected=41000, handed=41000, in_hand=0, last_handover=F(now))], history=[dict(id=1, username='ali', amount=20000, note='office', received_by='mnasaim', created_at=F(now))], can_receive=True)
-    if a == 'users': return dict(users=[user, dict(username='ali', name='Ali', role='standard', locations=['Noul Hithar', 'Jora Basti'], perms=dict(pay=True, renew=True)), dict(username='sajid', name='Sajid', role='admin', locations=['all'], perms={k: True for k in PERMS})])
+    if a == 'users': return dict(users=[user, dict(username='ali', name='Ali', role='standard', locations=['Noul Hithar', 'Jora Basti'], perms=dict(pay=True, renew=True, onu_view=True, onu_all=True)), LINE, dict(username='sajid', name='Sajid', role='admin', locations=['all'], perms={k: True for k in PERMS})])
     if a == 'renew_last': return dict(last=dict(id=3, months=1, old_end='2026-12-27', created_at=F(now), done_by='ali', payment_id=1, paid=2000))
     if a == 'pay': return dict(message='Payment recorded.', id=9, sms='sent', net=dict(status='renewed', message='Renewed until 27 Jan 2027.'))
     if a == 'net_create': return dict(message='Connection created.', ppp=b['ppp'], activated=True)
@@ -112,6 +114,7 @@ class H(BaseHTTPRequestHandler):
             if self.headers.get('Authorization') == 'Basic YWRtaW46dGVzdA==': return self.out(200, b'<meta name=viewport content="width=device-width"><h2>Test OLT page</h2>', 'text/html')
             self.send_response(401); self.send_header('WWW-Authenticate', 'Basic realm="OLT"'); self.send_header('Content-Length', '0'); self.end_headers(); return
         if u.path == '/watch': return self.out(200, WATCH)
+        if u.path == '/asked': return self.out(200, sorted(set(ASKED)))
         if u.path == '/posts': return self.out(200, POSTS)
         self.api(q, {})
     def do_POST(self):
@@ -123,9 +126,9 @@ class H(BaseHTTPRequestHandler):
             POSTS.append([a, {k: ('***' if k in ('password', 'old', 'new') else v) for k, v in b.items()}])
         if a == 'login':
             if b.get('password') != 'test1234': return self.out(401, dict(success=False, message='Username or password is incorrect.'))
-            s = '%030x' % random.getrandbits(120); SESS.add(s); return self.out(200, dict(success=True, user=dict(username='mnasaim')), ck='ALBILL=' + s + '; path=/; HttpOnly')
+            s = '%030x' % random.getrandbits(120); SESS[s] = b.get('username'); return self.out(200, dict(success=True, user=dict(username='mnasaim')), ck='ALBILL=' + s + '; path=/; HttpOnly')
         m = re.search(r'ALBILL=(\w+)', self.headers.get('Cookie') or '')
         if a == 'expire': SESS.clear(); return self.out(200, dict(success=True))
         if not m or m[1] not in SESS: return self.out(401, dict(success=False, message='Session expired. Please sign in again.', auth=False))
-        self.out(200, dict(success=True, **answer(a, q, b)))
+        self.out(200, dict(success=True, **answer(a, q, b, SESS[m[1]])))
 if __name__ == '__main__': ThreadingHTTPServer(('0.0.0.0', 8099), H).serve_forever()

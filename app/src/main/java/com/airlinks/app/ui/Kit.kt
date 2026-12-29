@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -39,14 +40,15 @@ import com.airlinks.app.R
 class Pal(val bg: Color, val card: Color, val sink: Color, val line: Color, val ink: Color, val mut: Color, val brand: Color, val btx: Color, val soft: Color,
           val ok: Color, val okb: Color, val warn: Color, val wb: Color, val bad: Color, val bb: Color, val hero: Brush, val dark: Boolean)
 private fun c(h: Long) = Color(0xFF000000 or h)
-val LightPal = Pal(c(0xEDF2FA), c(0xFFFFFF), c(0xE3EAF5), c(0xD9E1EE), c(0x0D1930), c(0x50607B), c(0x1557E0), c(0x1149C4), c(0xDFEAFF), c(0x0A7547), c(0xD6F4E4), c(0x8A4B00), c(0xFFEACA), c(0xB91C34), c(0xFFE0E4),
-    Brush.linearGradient(listOf(c(0x2F78FF), c(0x1557E0), c(0x0C3DAE))), false)
-val DarkPal = Pal(c(0x080E1A), c(0x131D30), c(0x1B2840), c(0x26344E), c(0xEEF3FC), c(0xA6B4CE), c(0x2B6CFF), c(0x92BBFF), c(0x1A3363), c(0x66E3A7), c(0x103A2B), c(0xFFCA78), c(0x3E2B0C), c(0xFF99A7), c(0x471A26),
-    Brush.linearGradient(listOf(c(0x2B6CFF), c(0x1648B8), c(0x0D2E7E))), true)
+val LightPal = Pal(c(0xEEF2F9), c(0xFFFFFF), c(0xE3EAF5), c(0xD5DEEC), c(0x0D1930), c(0x50607B), c(0x2459E0), c(0x1A4FC9), c(0xDFE9FF), c(0x0A7547), c(0xD6F4E4), c(0x8A4B00), c(0xFFEACA), c(0xB91C34), c(0xFFE0E4),
+    Brush.linearGradient(listOf(c(0x1C3E9E), c(0x234FCB))), false)
+val DarkPal = Pal(c(0x090F1C), c(0x121B2C), c(0x1C2840), c(0x25344E), c(0xF3F6FC), c(0x9DABC4), c(0x2459E0), c(0x7FB0FF), c(0x17305F), c(0x5FE0A0), c(0x123A2B), c(0xFFC061), c(0x3F2E12), c(0xFF949E), c(0x4B1C28),
+    Brush.linearGradient(listOf(c(0x1C3E9E), c(0x234FCB))), true)
 val LocalPal = staticCompositionLocalOf { LightPal }
 val pal: Pal @Composable @ReadOnlyComposable get() = LocalPal.current
-val GreenBrush = Brush.verticalGradient(listOf(c(0x12925A), c(0x087043)))
-val RedBrush = Brush.verticalGradient(listOf(c(0xD93850), c(0xB01E36)))
+val GreenBrush: Brush = SolidColor(c(0x17774A))
+val RedBrush: Brush = SolidColor(c(0xC62B40))
+val Teal = c(0x0E7C94)
 
 val Manrope = FontFamily(Font(R.font.manrope_500, FontWeight.Medium), Font(R.font.manrope_600, FontWeight.SemiBold), Font(R.font.manrope_700, FontWeight.Bold), Font(R.font.manrope_800, FontWeight.ExtraBold))
 
@@ -74,7 +76,7 @@ val Manrope = FontFamily(Font(R.font.manrope_500, FontWeight.Medium), Font(R.fon
 val LocalBottom = compositionLocalOf { 0.dp }
 @Composable fun endPad(): Dp = LocalBottom.current + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 @Composable fun Sub(s: String, m: Modifier = Modifier, max: Int = Int.MAX_VALUE, color: Color = pal.mut, align: TextAlign? = null) = T(s, m, 13, 500, color, max, align)
-@Composable fun H2(s: String, m: Modifier = Modifier) = T(s, m.padding(start = 2.dp, top = 6.dp).semantics { heading() }, 17, 800)
+@Composable fun H2(s: String, m: Modifier = Modifier) = T(s, m.padding(start = 2.dp, top = 6.dp).semantics { heading() }, 16, 800)
 
 /* ---------- icons (same drawings as the panel) ---------- */
 private fun ci(x: Double, y: Double, r: Double) = "M${x - r} ${y}a$r $r 0 1 0 ${2 * r} 0a$r $r 0 1 0 ${-2 * r} 0"
@@ -86,6 +88,10 @@ private val PATHS = mapOf(
     "cash" to rr(2.0, 6.0, 20.0, 12.0, 3.0) + ci(12.0, 12.0, 2.5),
     "onu" to rr(3.0, 13.0, 18.0, 7.0, 2.0) + "M7 16.5h.01M11 16.5h.01M8.5 9.5a5 5 0 0 1 7 0M5.5 6.5a9 9 0 0 1 13 0",
     "router" to rr(3.0, 4.0, 18.0, 7.0, 2.0) + rr(3.0, 13.0, 18.0, 7.0, 2.0) + "M7 7.5h.01M7 16.5h.01",
+    "air" to "M12 12h.01M8.5 15.5a5 5 0 0 1 0-7M15.5 8.5a5 5 0 0 1 0 7M5.6 18.4a9 9 0 0 1 0-12.8M18.4 5.6a9 9 0 0 1 0 12.8",
+    "copy" to rr(8.0, 8.0, 12.0, 12.0, 2.0) + "M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3",
+    "sort" to "M4 7h9M17 7h3M4 12h3M11 12h9M4 17h9M17 17h3" + ci(15.0, 7.0, 2.0) + ci(9.0, 12.0, 2.0) + ci(15.0, 17.0, 2.0),
+    "trend" to "M3 17l6-6 4 4 8-8M15 7h6v6", "fall" to "M3 7l6 6 4-4 8 8M15 17h6v-6",
     "more" to "M4 7h16M4 12h16M4 17h16",
     "bell" to "M18 8.5a6 6 0 0 0-12 0c0 6.5-2.5 8-2.5 8h17s-2.5-1.500-2.5-8M10 20.5a2.3 2.3 0 0 0 4 0",
     "clock" to ci(12.0, 12.0, 9.0) + "M12 7v5l3 2",
@@ -108,17 +114,19 @@ private val PATHS = mapOf(
     "date" to rr(3.0, 5.0, 18.0, 16.0, 2.0) + "M3 10h18M8 3v4M16 3v4",
     "moon" to "M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z", "msg" to rr(3.0, 5.0, 18.0, 14.0, 2.0) + "M3 7l9 7 9-7", "pin" to "M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z" + ci(12.0, 9.0, 2.5),
 )
+private const val WHATSAPP = "M412.9 97.1C371 55.1 315.2 32 255.9 32c-122.4 0-222 99.6-222 222 0 39.1 10.2 77.3 29.6 111L32 480l117.7-30.9c32.4 17.7 68.9 27 106.1 27h.1c122.3 0 224.1-99.6 224.1-222 0-59.3-25.2-115-67.1-157zm-157 341.6c-33.2 0-65.7-8.9-94-25.7l-6.7-4-69.8 18.3L104 359.2l-4.4-7c-18.5-29.4-28.2-63.3-28.2-98.2 0-101.7 82.8-184.5 184.6-184.5 49.3 0 95.6 19.2 130.4 54.1 34.8 34.9 56.2 81.2 56.1 130.5 0 101.8-84.9 184.6-186.6 184.6zm101.2-138.2c-5.5-2.8-32.8-16.2-37.9-18-5.1-1.9-8.8-2.8-12.5 2.8-3.7 5.6-14.3 18-17.6 21.8-3.2 3.7-6.5 4.2-12 1.4-32.6-16.3-54-29.1-75.5-66-5.7-9.8 5.7-9.1 16.3-30.3 1.8-3.7.9-6.9-.5-9.7-1.4-2.8-12.5-30.1-17.1-41.2-4.5-10.8-9.1-9.3-12.5-9.5-3.2-.2-6.9-.2-10.6-.2-3.7 0-9.7 1.4-14.8 6.9-5.1 5.6-19.4 19-19.4 46.3 0 27.3 19.9 53.7 22.6 57.4 2.8 3.7 39.1 59.7 94.8 83.8 35.2 15.2 49 16.5 66.6 13.9 10.7-1.6 32.8-13.4 37.4-26.4 4.6-13 4.6-24.1 3.2-26.4-1.3-2.5-5-3.9-10.5-6.6z"
 private val cache = HashMap<String, ImageVector>()
 fun ico(n: String): ImageVector = cache.getOrPut(n) {
+    if (n == "whatsapp") return@getOrPut ImageVector.Builder(n, 24.dp, 24.dp, 512f, 512f).addPath(addPathNodes(WHATSAPP), fill = SolidColor(Color.Black)).build()
     ImageVector.Builder(n, 24.dp, 24.dp, 24f, 24f).addPath(addPathNodes(PATHS[n] ?: PATHS["dots"]!!), stroke = SolidColor(Color.Black), strokeLineWidth = if (n == "dots") 3.2f else 1.9f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round).build()
 }
 @Composable fun Ic(n: String, m: Modifier = Modifier, size: Dp = 22.dp, tint: Color = LocalContentColor.current, desc: String? = null) = Icon(ico(n), desc, m.size(size), tint)
 
 /* ---------- surfaces ---------- */
 @Composable fun Modifier.lift(shape: Shape, e: Dp = 5.dp): Modifier = if (pal.dark) this else shadow(e, shape, ambientColor = Color(0x5512264E), spotColor = Color(0x5512264E))
-@Composable fun Card(m: Modifier = Modifier, r: Dp = 24.dp, color: Color = pal.card, onClick: (() -> Unit)? = null, pad: PaddingValues = PaddingValues(0.dp), content: @Composable ColumnScope.() -> Unit) {
+@Composable fun Card(m: Modifier = Modifier, r: Dp = 18.dp, color: Color = pal.card, onClick: (() -> Unit)? = null, pad: PaddingValues = PaddingValues(0.dp), content: @Composable ColumnScope.() -> Unit) {
     val s = RoundedCornerShape(r)
-    Column(m.fillMaxWidth().lift(s).clip(s).background(color).then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier).padding(pad), content = content)
+    Column(m.fillMaxWidth().lift(s).clip(s).background(color).border(1.dp, pal.line, s).then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier).padding(pad), content = content)
 }
 @Composable fun Line() = Box(Modifier.fillMaxWidth().height(1.dp).background(pal.line))
 
@@ -128,16 +136,16 @@ fun ico(n: String): ImageVector = cache.getOrPut(n) {
 @Composable fun Tag(s: String, tone: Int, m: Modifier = Modifier, icon: String? = null) = Row(m.clip(CircleShape).background(toneBg(tone)).padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
     if (icon != null) Ic(icon, size = 15.dp, tint = toneFg(tone)); T(s, size = 13, w = 700, color = toneFg(tone), max = 1)
 }
-@Composable fun Badge(text: String = "", icon: String = "", tone: Int = 0, size: Dp = 44.dp, dot: Boolean? = null) = Box(Modifier.size(size)) {
-    Box(Modifier.fillMaxSize().clip(RoundedCornerShape(size * .34f)).background(toneBg(tone)), Alignment.Center) { if (icon.isNotEmpty()) Ic(icon, tint = toneFg(tone), size = size * .5f) else Text(text, color = toneFg(tone), fontWeight = FontWeight.ExtraBold, fontSize = with(LocalDensity.current) { (size * .33f).toSp() }) }
-    if (dot != null) Box(Modifier.align(Alignment.BottomEnd).offset(3.dp, 3.dp).size(15.dp).clip(CircleShape).background(pal.card).padding(3.dp).clip(CircleShape).background(if (dot) Color(0xFF16A34A) else Color(0xFF8895AD)))
+@Composable fun Badge(text: String = "", icon: String = "", tone: Int = 0, size: Dp = 44.dp, dot: Boolean? = null, stop: Boolean = false) = Box(Modifier.size(size)) {
+    Box(Modifier.fillMaxSize().clip(if (icon.isEmpty()) CircleShape else RoundedCornerShape(size * .32f)).background(toneBg(tone)), Alignment.Center) { if (icon.isNotEmpty()) Ic(icon, tint = toneFg(tone), size = size * .5f) else Text(text, color = toneFg(tone), fontWeight = FontWeight.ExtraBold, fontSize = with(LocalDensity.current) { (size * .33f).toSp() }) }
+    if (dot != null) Box(Modifier.align(Alignment.BottomEnd).offset(3.dp, 3.dp).size(15.dp).clip(CircleShape).background(pal.card).padding(3.dp).clip(CircleShape).background(if (stop) Color(0xFFF04452) else if (dot) Color(0xFF2BB673) else Color(0xFF8895AD)))
 }
 private val LocalDensity get() = androidx.compose.ui.platform.LocalDensity
 
-@Composable fun Item(title: String, sub: String = "", icon: String = "", text: String = "", tone: Int = 0, dot: Boolean? = null, onClick: (() -> Unit)? = null, subMax: Int = 2, titleColor: Color = Color.Unspecified, arrow: Boolean = false, end: (@Composable ColumnScope.() -> Unit)? = null) {
-    Row(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier).heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 11.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        if (icon.isNotEmpty() || text.isNotEmpty()) Badge(text, icon, tone, dot = dot)
-        Column(Modifier.weight(1f)) { T(title, w = 700, max = 2, color = titleColor); if (sub.isNotEmpty()) Sub(sub, max = subMax) }
+@Composable fun Item(title: String, sub: String = "", icon: String = "", text: String = "", tone: Int = 0, dot: Boolean? = null, onClick: (() -> Unit)? = null, subMax: Int = 2, titleColor: Color = Color.Unspecified, arrow: Boolean = false, ppp: String = "", stop: Boolean = false, end: (@Composable ColumnScope.() -> Unit)? = null) {
+    Row(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier).heightIn(min = 64.dp).padding(horizontal = 14.dp, vertical = 11.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        if (icon.isNotEmpty() || text.isNotEmpty()) Badge(text, icon, tone, dot = dot, stop = stop)
+        Column(Modifier.weight(1f)) { T(title, w = 700, max = 2, color = titleColor); if (ppp.isNotEmpty()) T(ppp, size = 13, w = 600, max = 2, color = pal.btx); if (sub.isNotEmpty()) Sub(sub, max = subMax) }
         if (end != null) Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp), content = end)
         if (arrow) Ic("next", tint = pal.mut, size = 20.dp)
     }
@@ -145,32 +153,50 @@ private val LocalDensity get() = androidx.compose.ui.platform.LocalDensity
 
 /* ---------- controls ---------- */
 @Composable fun Btn(s: String, m: Modifier = Modifier, icon: String? = null, tone: Int = 0, busy: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
-    val sh = RoundedCornerShape(18.dp); val solid = tone in listOf(0, 1, 3)
-    val br = when (tone) { 1 -> GreenBrush; 3 -> RedBrush; 0 -> pal.hero; else -> SolidColor(pal.card) }
+    val sh = RoundedCornerShape(16.dp); val solid = tone in listOf(0, 1, 3)
+    val br = when (tone) { 1 -> GreenBrush; 3 -> RedBrush; 0 -> SolidColor(pal.brand); else -> SolidColor(pal.card) }
     val fg = if (solid) Color.White else pal.ink
-    Row(m.fillMaxWidth().alpha(if (enabled || busy) 1f else .5f).lift(sh, 4.dp).clip(sh).background(br).clickable(enabled && !busy, role = Role.Button, onClick = onClick).heightIn(min = 54.dp).padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+    Row(m.fillMaxWidth().alpha(if (enabled || busy) 1f else .5f).lift(sh, 4.dp).clip(sh).background(br).then(if (solid) Modifier else Modifier.border(1.dp, pal.line, sh)).clickable(enabled && !busy, role = Role.Button, onClick = onClick).heightIn(min = 54.dp).padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
         if (busy) CircularProgressIndicator(Modifier.size(20.dp), fg, 2.5.dp) else if (icon != null) Ic(icon, tint = fg)
         T(s, size = 16, w = 800, color = fg, max = 2, align = TextAlign.Center)
     }
 }
 @Composable fun IcoBtn(n: String, desc: String, m: Modifier = Modifier, dot: Boolean = false, hero: Boolean = false, size: Dp = 46.dp, onClick: () -> Unit) {
-    val s = RoundedCornerShape(size * .35f)
+    val s = CircleShape
     Box(m.size(size)) {
-        Box(Modifier.fillMaxSize().lift(s).clip(s).then(if (hero) Modifier.background(pal.hero) else Modifier.background(pal.card)).clickable(role = Role.Button, onClickLabel = desc, onClick = onClick).semantics { contentDescription = desc }, Alignment.Center) { Ic(n, tint = if (hero) Color.White else pal.ink) }
+        Box(Modifier.fillMaxSize().lift(s).clip(s).then(if (hero) Modifier.background(pal.brand) else Modifier.background(if (pal.dark) pal.sink else pal.card).border(1.dp, pal.line, s)).clickable(role = Role.Button, onClickLabel = desc, onClick = onClick).semantics { contentDescription = desc }, Alignment.Center) { Ic(n, tint = if (hero) Color.White else pal.ink) }
         if (dot) Box(Modifier.align(Alignment.TopEnd).padding(9.dp).size(11.dp).clip(CircleShape).background(pal.card).padding(2.dp).clip(CircleShape).background(Color(0xFFE11D48)))
     }
 }
-@Composable fun Seg(opts: List<Pair<String, String>>, sel: String, m: Modifier = Modifier, on: (String) -> Unit) = Row(m.fillMaxWidth().clip(RoundedCornerShape(17.dp)).background(pal.sink).padding(4.dp), Arrangement.spacedBy(4.dp)) {
+@Composable fun Seg(opts: List<Pair<String, String>>, sel: String, m: Modifier = Modifier, on: (String) -> Unit) = Row(m.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(pal.sink).padding(4.dp), Arrangement.spacedBy(4.dp)) {
     opts.forEach { (k, t) ->
-        val a = k == sel; val s = RoundedCornerShape(14.dp)
-        Box(Modifier.weight(1f).then(if (a) Modifier.lift(s, 3.dp) else Modifier).clip(s).background(if (a) pal.card else Color.Transparent).clickable(role = Role.Tab) { on(k) }.heightIn(min = 44.dp).padding(horizontal = 4.dp, vertical = 8.dp), Alignment.Center) { Fit(t, 14, 700, if (a) pal.btx else pal.mut) }
+        val a = k == sel; val s = RoundedCornerShape(12.dp)
+        Box(Modifier.weight(1f).then(if (a) Modifier.lift(s, 3.dp) else Modifier).clip(s).background(if (a) pal.brand else Color.Transparent).clickable(role = Role.Tab) { on(k) }.heightIn(min = 44.dp).padding(horizontal = 4.dp, vertical = 8.dp), Alignment.Center) { Fit(t, 14, 700, if (a) Color.White else pal.mut) }
     }
 }
-@Composable fun Chip(s: String, on: Boolean, onClick: () -> Unit) = Box(Modifier.clip(CircleShape).background(if (on) pal.ink else pal.card).clickable(role = Role.Tab, onClick = onClick).heightIn(min = 42.dp).padding(horizontal = 16.dp), Alignment.Center) { T(s, size = 14, w = 700, color = if (on) pal.bg else pal.ink, max = 1) }
+@Composable fun Chip(s: String, on: Boolean, n: Int? = null, tone: Int = 4, onClick: () -> Unit) = Row(Modifier.clip(CircleShape).background(if (on) pal.brand else pal.card).border(1.dp, if (on) pal.brand else pal.line, CircleShape).clickable(role = Role.Tab, onClick = onClick).heightIn(min = 42.dp).padding(horizontal = 14.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
+    T(s, size = 14, w = 700, color = if (on) Color.White else pal.ink, max = 1)
+    if (n != null) Box(Modifier.clip(CircleShape).background(if (on) Color.White.copy(alpha = .2f) else when (tone) { 3 -> Color(0xFFCF3340); 2 -> Color(0xFFFFB020); else -> pal.sink }).padding(horizontal = 7.dp, vertical = 1.dp)) { T("$n", size = 12, w = 800, max = 1, color = if (on || tone == 3) Color.White else if (tone == 2) Color(0xFF2A1B00) else pal.mut) }
+}
+/** The green sign beside a title: the numbers change by themselves */
+@Composable fun LiveTag(s: String = "Live", tone: Int = 1) = Row(Modifier.clip(CircleShape).background(toneBg(tone)).border(1.dp, toneFg(tone).copy(alpha = .28f), CircleShape).padding(horizontal = 10.dp, vertical = 3.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Box(Modifier.size(7.dp).clip(CircleShape).background(toneFg(tone))); T(s, size = 12, w = 700, color = toneFg(tone), max = 1) }
+/** The search box above a list */
+@Composable fun Search(v: String, hint: String = "Name, PPP, phone or MAC", focus: androidx.compose.ui.focus.FocusRequester? = null, trail: (@Composable () -> Unit)? = null, on: (String) -> Unit) { val s = RoundedCornerShape(16.dp)
+    Row(Modifier.fillMaxWidth().lift(s).clip(s).background(pal.card).border(1.dp, if (v.isEmpty()) pal.line else pal.btx, s).heightIn(min = 52.dp).padding(start = 15.dp, end = 4.dp), Arrangement.spacedBy(11.dp), Alignment.CenterVertically) {
+        Ic("search", tint = pal.mut)
+        Box(Modifier.weight(1f).padding(vertical = 14.dp)) { if (v.isEmpty()) T(hint, color = pal.mut, max = 1); androidx.compose.foundation.text.BasicTextField(v, on, Modifier.fillMaxWidth().then(if (focus != null) Modifier.focusRequester(focus) else Modifier).semantics { contentDescription = "Search" }, singleLine = true, textStyle = LocalTextStyle.current.copy(fontWeight = FontWeight.SemiBold), cursorBrush = SolidColor(pal.btx)) }
+        if (v.isNotEmpty()) IconButton({ on("") }) { Ic("x", tint = pal.mut, size = 20.dp, desc = "Clear search") } else trail?.invoke()
+    }
+}
+/** The square buttons of the home and customer page. [solid] = filled colour, otherwise a quiet background */
+@Composable fun Tile(ic: String, t: String, bg: Color, fg: Color, m: Modifier, line: Color = Color.Transparent, on: () -> Unit) = Column(m.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = on).padding(vertical = 3.dp), Arrangement.spacedBy(7.dp), Alignment.CenterHorizontally) {
+    val s = RoundedCornerShape(18.dp); Box(Modifier.size(56.dp).clip(s).background(bg).border(1.dp, line, s), Alignment.Center) { Ic(ic, tint = fg, size = if (ic == "whatsapp") 30.dp else 26.dp) }
+    Fit(t, 13, 700, pal.ink)
+}
 
 @Composable fun Toggle(title: String, sub: String, on: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth().clickable(enabled, role = Role.Switch) { onChange(!on) }.heightIn(min = 60.dp).padding(horizontal = 16.dp, vertical = 9.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
     Column(Modifier.weight(1f)) { T(title, w = 700); if (sub.isNotEmpty()) Sub(sub) }
-    Switch(on, null, enabled = enabled, colors = SwitchDefaults.colors(checkedTrackColor = pal.brand, checkedThumbColor = Color.White, uncheckedTrackColor = pal.sink, uncheckedThumbColor = pal.mut, uncheckedBorderColor = pal.line))
+    Switch(on, null, enabled = enabled, colors = SwitchDefaults.colors(checkedTrackColor = Color(0xFF17774A), checkedThumbColor = Color.White, uncheckedTrackColor = pal.sink, uncheckedThumbColor = pal.mut, uncheckedBorderColor = pal.line))
 }
 @Composable fun Field(label: String, v: String, m: Modifier = Modifier, hint: String = "", note: String = "", kb: KeyboardType = KeyboardType.Text, last: Boolean = false, vt: VisualTransformation = VisualTransformation.None, lines: Int = 1, prefix: String = "", trail: (@Composable () -> Unit)? = null, bad: Boolean = false, onDone: () -> Unit = {}, lead: String = "", on: (String) -> Unit) = Column(m.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
     T(label, size = 14, w = 700)
@@ -187,15 +213,15 @@ private val LocalDensity get() = androidx.compose.ui.platform.LocalDensity
         T(label, size = 14, w = 700); val s = RoundedCornerShape(17.dp)
         Row(Modifier.fillMaxWidth().clip(s).background(pal.card).border(1.dp, pal.line, s).clickable(role = Role.DropdownList) { open = true }.heightIn(min = 56.dp).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { T(shown, Modifier.weight(1f), 16, 600, max = 1); Ic("drop", tint = pal.mut, size = 20.dp) }
     }
-    if (open) Sheet(label, { open = false }) { Card { opts.forEachIndexed { i, o -> if (i > 0) Line(); Row(Modifier.fillMaxWidth().clickable { open = false; on(o) }.heightIn(min = 54.dp).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { T(name(o), Modifier.weight(1f), 16, 600); if (name(o) == shown) Ic("check", tint = pal.brand) } } } }
+    if (open) Sheet(label, { open = false }) { Card { opts.forEachIndexed { i, o -> if (i > 0) Line(); Row(Modifier.fillMaxWidth().clickable { open = false; on(o) }.heightIn(min = 54.dp).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { T(name(o), Modifier.weight(1f), 16, 600); if (name(o) == shown) Ic("check", tint = pal.btx) } } } }
 }
 
 /* ---------- page parts ---------- */
-@Composable fun Bar(title: String, sub: String = "", onBack: (() -> Unit)? = null, end: @Composable RowScope.() -> Unit = {}) = Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+@Composable fun Bar(title: String, sub: String = "", onBack: (() -> Unit)? = null, beside: (@Composable () -> Unit)? = null, end: @Composable RowScope.() -> Unit = {}) = Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
     if (onBack != null) IcoBtn("back", "Back", onClick = onBack)
     Column(Modifier.weight(1f)) {
         if (onBack == null && sub.isNotEmpty()) Sub(sub, max = 1)
-        T(title, Modifier.semantics { heading() }, if (onBack == null) 25 else 21, 800, max = 1)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) { T(title, Modifier.weight(1f, false).semantics { heading() }, if (onBack == null) 24 else 20, 800, max = 1); beside?.invoke() }
         if (onBack != null && sub.isNotEmpty()) Sub(sub, max = 1)
     }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), content = end)
@@ -204,7 +230,7 @@ private val LocalDensity get() = androidx.compose.ui.platform.LocalDensity
 @Composable fun Page(bottom: (@Composable ColumnScope.() -> Unit)? = null, wide: Dp = 640.dp, pull: (() -> Unit)? = null, busy: Boolean = false, content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxSize()) {
     val body: @Composable () -> Unit = { Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) { Column(Modifier.widthIn(max = wide).fillMaxWidth().padding(horizontal = 20.dp).padding(top = 4.dp, bottom = 26.dp + if (bottom == null) endPad() else 0.dp), Arrangement.spacedBy(14.dp), content = content) } }
     if (pull != null) Pull(busy, pull, Modifier.weight(1f)) { body() } else Box(Modifier.weight(1f)) { body() }
-    if (bottom != null) Column(Modifier.fillMaxWidth().background(pal.bg).padding(horizontal = 20.dp, vertical = 12.dp).navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) { Column(Modifier.widthIn(max = wide - 40.dp), content = bottom) }
+    if (bottom != null) Column(Modifier.fillMaxWidth().background(pal.bg).padding(horizontal = 20.dp, vertical = 12.dp).padding(bottom = endPad()), horizontalAlignment = Alignment.CenterHorizontally) { Column(Modifier.widthIn(max = wide - 40.dp), content = bottom) }
 }
 @Composable fun Pull(busy: Boolean, on: () -> Unit, m: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
     val st = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
@@ -216,13 +242,13 @@ private val LocalDensity get() = androidx.compose.ui.platform.LocalDensity
         content()
     }
 }
-@Composable fun Notice(s: String, tone: Int, icon: String = "alert", action: String = "", on: () -> Unit = {}) = Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(toneBg(tone)).then(if (action.isNotEmpty()) Modifier.clickable(onClick = on) else Modifier).padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+@Composable fun Notice(s: String, tone: Int, icon: String = "alert", action: String = "", on: () -> Unit = {}) = Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(toneBg(tone)).then(if (action.isNotEmpty()) Modifier.clickable(onClick = on) else Modifier).padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
     Ic(icon, tint = toneFg(tone)); T(s, Modifier.weight(1f), 14, 600, toneFg(tone)); if (action.isNotEmpty()) T(action, size = 14, w = 800, color = toneFg(tone))
 }
 @Composable fun Err(s: String) { if (s.isNotEmpty()) Notice(s, 3) }
 @Composable fun Empty(t: String, s: String) = Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 36.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) { T(t, size = 16, w = 800, align = TextAlign.Center); Sub(s, align = TextAlign.Center) }
 /** Two columns, or one when the text is set very large */
-@Composable fun Facts(l: List<Pair<String, String>>) = FlowRow(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp), maxItemsInEachRow = if (LocalDensity.current.fontScale > 1.4f) 1 else 2, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+@Composable fun Facts(l: List<Pair<String, String>>) = FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), maxItemsInEachRow = if (LocalDensity.current.fontScale > 1.4f) 1 else 2, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
     l.forEach { (k, v) -> Column(Modifier.weight(1f).padding(vertical = 9.dp)) { Sub(k); T(v.ifEmpty { "—" }, w = 700) } }
     if (l.size % 2 == 1 && LocalDensity.current.fontScale <= 1.4f) Spacer(Modifier.weight(1f))
 }

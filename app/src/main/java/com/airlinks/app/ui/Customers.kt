@@ -40,31 +40,31 @@ fun applies(k: String, c: Customer) = when (k) {
 }
 fun chosen(vm: Vm): List<Customer> {
     val l = (vm.dash?.rows ?: emptyList()).filter { applies(vm.filter, it) && (vm.place.isEmpty() || it.loc == vm.place) && it.matches(vm.query) }
-    return when (vm.filter) { "due" -> l.sortedBy { it.due }; "off" -> l.sortedByDescending { it.discAt }; "all", "online", "offline" -> if (vm.query.isNotEmpty()) l.sortedBy { it.name.lowercase() } else l.sortedWith(compareByDescending<Customer> { it.total }.thenBy { it.name.lowercase() }); else -> l.sortedByDescending { it.total } }
+    if (vm.sort == "expiry") return l.sortedBy { it.due }
+    if (vm.sort == "name") return l.sortedBy { it.name.lowercase() }
+    return when (vm.filter) { "due" -> l.sortedBy { it.due }; "off" -> l.sortedByDescending { it.discAt }; "all", "online", "offline" -> if (vm.query.isNotEmpty() || vm.sort == "name") l.sortedBy { it.name.lowercase() } else l.sortedWith(compareByDescending<Customer> { it.total }.thenBy { it.name.lowercase() }); else -> l.sortedByDescending { it.total } }
 }
 fun stateTag(c: Customer): Pair<String, Int> = when { c.off -> "Discontinued" to 4; c.blocked -> "Blocked" to 3; c.suspended -> "Suspended" to 2; c.months >= 2 -> "${c.months} bills" to 3; c.owes -> (if (c.status == "partial") "Partly paid" else "Unpaid") to 3; else -> "Paid" to 1 }
 fun dueText(c: Customer): String { val d = c.daysLeft ?: return c.pack; return (if (d < 0) "expired " else "due ") + dShort(c.due) }
 
 @Composable fun CustomerRow(c: Customer, on: () -> Unit) { val (t, tone) = stateTag(c)
-    Item(c.name, listOf(c.pack, dueText(c)).filter { it.isNotEmpty() }.joinToString(", "), text = initials(c.name), tone = if (tone == 4) 4 else if (c.owes && c.months >= 2) 3 else if (c.owes || c.suspended) 2 else 1, dot = if (c.off) null else c.online, onClick = on, subMax = if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.2f) 2 else 1) { T(rs(if (c.off) c.frozen else c.total), w = 800, max = 1); Tag(t, tone) } }
+    Item(c.name, if (c.suspended && (c.daysLeft ?: 0) < 0) dueText(c).replaceFirstChar { it.uppercase() } else listOf(c.pack, dueText(c)).filter { it.isNotEmpty() }.joinToString(", "), ppp = c.ppp, stop = !c.off && (c.suspended || c.blocked), text = initials(c.name), tone = if (tone == 4) 4 else if (c.owes && c.months >= 2) 3 else if (c.owes || c.suspended) 2 else 1, dot = if (c.off) null else c.online, onClick = on, subMax = if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.2f) 2 else 1) { T(rs(if (c.off) c.frozen else c.total), w = 800, max = 1); Tag(t, tone) } }
 
-@Composable private fun Search(v: String, on: (String) -> Unit) = Row(Modifier.fillMaxWidth().lift(RoundedCornerShape(19.dp)).clip(RoundedCornerShape(19.dp)).background(pal.card).heightIn(min = 54.dp).padding(start = 17.dp, end = 6.dp), Arrangement.spacedBy(11.dp), Alignment.CenterVertically) {
-    Ic("search", tint = pal.mut)
-    Box(Modifier.weight(1f).padding(vertical = 14.dp)) { if (v.isEmpty()) T("Name, PPP, phone or MAC", color = pal.mut, max = 1); androidx.compose.foundation.text.BasicTextField(v, on, Modifier.fillMaxWidth().semantics { contentDescription = "Search customers" }, singleLine = true, textStyle = LocalTextStyle.current.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), cursorBrush = SolidColor(pal.brand)) }
-    if (v.isNotEmpty()) IconButton({ on("") }) { Ic("x", tint = pal.mut, size = 20.dp, desc = "Clear search") }
-}
 @Composable fun Customers(vm: Vm) {
-    val d = vm.dash; val me = vm.me ?: return; val rows = remember(d, vm.filter, vm.query, vm.place, vm.rev) { chosen(vm) }; var places by remember { mutableStateOf(false) }
-    val st = rememberLazyListState(); LaunchedEffect(vm.filter, vm.query, vm.place) { st.scrollToItem(0) }
+    val d = vm.dash; val me = vm.me ?: return; val rows = remember(d, vm.filter, vm.query, vm.place, vm.rev, vm.sort) { chosen(vm) }; var places by remember { mutableStateOf(false) }
+    val st = rememberLazyListState(); LaunchedEffect(vm.filter, vm.query, vm.place, vm.sort) { st.scrollToItem(0) }
     Column {
+        var sorts by remember { mutableStateOf(false) }; val foc = remember { androidx.compose.ui.focus.FocusRequester() }; LaunchedEffect(vm.wantSearch) { if (vm.wantSearch) { vm.wantSearch = false; kotlinx.coroutines.delay(250); runCatching { foc.requestFocus() } } }
+        if (sorts) Sheet("Order", { sorts = false }) { Card { listOf("due" to "Highest balance first", "name" to "Name, A to Z", "expiry" to "Expiry date, earliest first").forEachIndexed { i, (k, t) -> if (i > 0) Line(); Item(t, onClick = { vm.sort = k; sorts = false }) { if (vm.sort == k) Ic("check", tint = pal.btx) } } } }
+        val wide = androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenWidthDp / it.fontScale >= 372 }
         Bar("Customers", d?.let { "${it.active.size} active, ${it.online} online" } ?: "") {
             IcoBtn("pin", "Location", dot = vm.place.isNotEmpty()) { places = true }
-            if (me.can("add_customer")) IcoBtn("plus", "Add customer", hero = true) { vm.open("new") }
+            if (me.can("add_customer")) { if (!wide) IcoBtn("plus", "Add customer", hero = true) { vm.open("new") } else { val b = RoundedCornerShape(14.dp); Row(Modifier.clip(b).background(pal.brand).clickable(role = Role.Button) { vm.open("new") }.heightIn(min = 46.dp).padding(horizontal = 13.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) { Ic("plus", tint = Color.White, size = 20.dp); T("Add customer", size = 14, w = 700, color = Color.White, max = 1) } } }
         }
         Column(Modifier.widthIn(max = 760.dp).fillMaxWidth().align(Alignment.CenterHorizontally)) {
-            Box(Modifier.padding(horizontal = 20.dp)) { Search(vm.query) { vm.query = it } }
+            Box(Modifier.padding(horizontal = 20.dp)) { Search(vm.query, "Name, PPP, phone, MAC", foc, { IconButton({ sorts = true }) { Ic("sort", tint = if (vm.sort == "due") pal.mut else pal.btx, desc = "Change the order") } }) { vm.query = it } }
             val all = d?.rows ?: emptyList(); val fs = remember(d, vm.place, vm.rev) { val b = all.filter { vm.place.isEmpty() || it.loc == vm.place }; FILTERS.map { (k, t) -> Triple(k, t, b.count { applies(k, it) }) }.filter { it.third > 0 || it.first == "all" || it.first == vm.filter } }
-            LazyRow(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(fs, { it.first }) { (k, t, n) -> Chip("$t $n", vm.filter == k) { vm.filter = k } } }
+            LazyRow(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(fs, { it.first }) { (k, t, n) -> Chip(t, vm.filter == k, n, when (k) { "unpaid", "two" -> 3; "due", "suspended" -> 2; else -> 4 }) { vm.filter = k } } }
         }
         Pull(vm.loading && d != null, { vm.refresh() }, Modifier.weight(1f)) {
             LazyColumn(Modifier.widthIn(max = 760.dp).fillMaxSize().align(Alignment.TopCenter), st, PaddingValues(start = 20.dp, end = 20.dp, bottom = 26.dp + endPad())) {
@@ -72,8 +72,7 @@ fun dueText(c: Customer): String { val d = c.daysLeft ?: return c.pack; return (
                 if (d == null) item { if (vm.error.isEmpty()) Loading("Loading your customers") }
                 else if (rows.isEmpty()) item { Card { Empty("No customer found", if (vm.query.isNotEmpty()) "Check the spelling, or search by phone or MAC." else "Nobody is in this list right now.") } }
                 itemsIndexed(rows, { _, c -> c.ppp }) { i, c ->
-                    val r = 24.dp; val s = RoundedCornerShape(if (i == 0) r else 0.dp, if (i == 0) r else 0.dp, if (i == rows.lastIndex) r else 0.dp, if (i == rows.lastIndex) r else 0.dp)
-                    Column(Modifier.fillMaxWidth().clip(s).background(pal.card)) { if (i > 0) Line(); CustomerRow(c) { vm.stack.clear(); vm.open("customer", c.ppp) } }
+                    Card(Modifier.padding(bottom = 9.dp), 16.dp) { CustomerRow(c) { vm.stack.clear(); vm.open("customer", c.ppp) } }
                 }
             }
         }
@@ -89,7 +88,7 @@ fun dueText(c: Customer): String { val d = c.daysLeft ?: return c.pack; return (
             Box(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 14.dp)) { Search(q) { q = it } }
             LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 26.dp + endPad())) {
                 if (rows.isEmpty()) item { Card { Empty("No customer found", "Check the spelling, or search by phone or MAC.") } }
-                itemsIndexed(rows, { _, c -> c.ppp }) { i, c -> val r = 24.dp; Column(Modifier.clip(RoundedCornerShape(if (i == 0) r else 0.dp, if (i == 0) r else 0.dp, if (i == rows.lastIndex) r else 0.dp, if (i == rows.lastIndex) r else 0.dp)).background(pal.card)) { if (i > 0) Line(); CustomerRow(c) { vm.back(); vm.open(next, c.ppp) } } }
+                itemsIndexed(rows, { _, c -> c.ppp }) { i, c -> Card(Modifier.padding(bottom = 9.dp), 16.dp) { CustomerRow(c) { vm.back(); vm.open(next, c.ppp) } } }
             }
         }
     }
@@ -103,31 +102,34 @@ fun reminder(c: Customer) = buildString {
     if (c.arrears > 0) { val n = c.months - if (c.current > 0) 1 else 0; append("\nThis month: ${rs(c.current)}\nPrevious unpaid (${plural(n, "month")}): ${rs(c.arrears)}") }
     append("\n*Total due: ${rs(c.total)}*\n\nPlease clear your dues to avoid service interruption. Thank you.")
 }
-@Composable private fun Act(ic: String, t: String, tone: Int, m: Modifier, on: () -> Unit) = Column(m.clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button, onClick = on).padding(vertical = 3.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) { Badge(icon = ic, tone = tone, size = 54.dp); Fit(t, 13, 700, pal.ink) }
+@Composable private fun Act(ic: String, t: String, tone: Int, m: Modifier, on: () -> Unit) { val d = pal.dark
+    val (bg, fg, ln) = if (tone == 5) Triple(if (d) Color(0xFF103F4B) else Color(0xFFD3F1F4), if (d) Color(0xFF54D3DC) else Color(0xFF0B6672), if (d) Color(0xFF1D6B78) else Color(0xFFA2DBE1)) else Triple(toneBg(tone), if (ic == "whatsapp") (if (d) Color(0xFF25D366) else Color(0xFF0E9F4A)) else toneFg(tone), toneFg(tone).copy(alpha = .22f))
+    Tile(ic, t, bg, fg, m, ln, on) }
 
 @Composable fun Profile(vm: Vm, ppp: String) {
     val c = vm.customer(ppp); val me = vm.me ?: return; val x = LocalContext.current; val d = vm.detail(ppp)
     LaunchedEffect(ppp) { vm.loadDetail(ppp) }
     var menu by remember { mutableStateOf(false) }; var dlg by remember { mutableStateOf("") }; var pay by remember { mutableStateOf<JSONObject?>(null) }
     Column {
-        Bar("Customer", onBack = { vm.back() }) { if (c != null) IcoBtn("dots", "More options") { menu = true } }
+        Bar("Customer profile", onBack = { vm.back() }) { if (c != null) IcoBtn("dots", "More options") { menu = true } }
         if (c == null) { Page { if (vm.loading) Loading() else Card { Empty("Customer not found", "Refresh the list and try again.") } }; return@Column }
         Page(pull = { vm.refresh(false); vm.loadDetail(ppp) }, busy = d.busy && d.ledger != null, bottom = if (c.off) { if (me.can("discontinue")) ({ Btn("Reactivate connection", icon = "renew") { dlg = "reactivate" } }) else null } else if (me.can("pay")) ({ Btn("Collect payment", icon = "cash", tone = 1) { vm.open("collect", c.ppp) } }) else null) {
             Row(horizontalArrangement = Arrangement.spacedBy(15.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(64.dp).clip(RoundedCornerShape(22.dp)).background(pal.hero), Alignment.Center) { T(initials(c.name), size = 22, w = 800, color = Color.White) }
-                Column(Modifier.weight(1f)) { T(c.name, size = 22, w = 800); Sub(c.ppp)
-                    FlowRow(Modifier.padding(top = 7.dp), Arrangement.spacedBy(6.dp), Arrangement.spacedBy(6.dp)) {
+                Box(Modifier.size(72.dp).clip(RoundedCornerShape(20.dp)).background(Teal), Alignment.Center) { T(initials(c.name), size = 25, w = 800, color = Color.White) }
+                Column(Modifier.weight(1f)) { T(c.name, size = 21, w = 800)
+                    Row(Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = "Copy the PPPoE name") { (x.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("PPPoE name", c.ppp)); vm.say("PPPoE name copied") }.padding(vertical = 4.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) { T(c.ppp, Modifier.weight(1f, false), 14, 600, pal.btx); Ic("copy", tint = pal.btx, size = 16.dp, desc = "Copy the PPPoE name") }
+                    FlowRow(Modifier.padding(top = 3.dp), Arrangement.spacedBy(6.dp), Arrangement.spacedBy(6.dp)) {
                         val on = if (vm.live && c.online != null) c.online else d.net?.optJSONObject("info")?.let { it.optBoolean("online") } ?: c.online
-                        if (!c.off && on != null) Tag(if (on) "Online" else "Offline", if (on) 1 else 3)
+                        if (!c.off && on != null) LiveTag(if (on) "Online" else "Offline", if (on) 1 else 3)
                         if (c.off) Tag("Discontinued", 4) else if (c.blocked) Tag("Blocked", 3) else if (c.suspended) Tag("Suspended", 2)
                     } }
             }
             val ip = d.net?.optJSONObject("info")?.str("ip") ?: ""
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Act("phone", "Call", 0, Modifier.weight(1f)) { if (c.phone.isEmpty()) vm.say("No phone number is saved.", true) else dial(x, c.phone) }
-                Act("chat", "WhatsApp", 1, Modifier.weight(1f)) { if (waNumber(c.phone).isEmpty()) vm.say("No phone number is saved.", true) else dlg = "wa" }
+                Act("whatsapp", "WhatsApp", 1, Modifier.weight(1f)) { if (waNumber(c.phone).isEmpty()) vm.say("No phone number is saved.", true) else dlg = "wa" }
                 if (!c.off && me.can("renew")) Act("renew", "Renew", 0, Modifier.weight(1f)) { vm.open("renew", c.ppp) }
-                if (me.can("devices")) Act("onu", "Open ONU", 0, Modifier.weight(1f)) { if (ip.isEmpty()) vm.say(if (d.busy) "Still loading the IP address. Try again in a moment." else "No IP address: the customer is not connected.", true) else vm.go(Scr("device", ip, c.name)) }
+                if (me.can("devices")) Act("onu", "Open ONU", 5, Modifier.weight(1f)) { if (ip.isEmpty()) vm.say(if (d.busy) "Still loading the IP address. Try again in a moment." else "No IP address: the customer is not connected.", true) else vm.go(Scr("device", ip, c.name)) }
             }
             Err(d.error)
             if (c.off) Card(pad = PaddingValues(18.dp, 14.dp)) { Sub("Discontinued ${at(c.discAt)} by ${c.discBy}"); T(rs(c.frozen), size = 26, w = 800); Sub("Frozen balance. ${c.discWhy}") }
@@ -145,11 +147,12 @@ fun reminder(c: Customer) = buildString {
             } }
             val i = d.net?.optJSONObject("info"); val q = i?.optJSONObject("q")
             Card { Facts(buildList {
+                add("PPPoE name" to c.ppp); add("Location" to c.loc)
                 add("Package" to listOf(i?.str("plan")?.ifEmpty { c.pack } ?: c.pack, rs(c.price)).joinToString(", ")); add((if ((c.daysLeft ?: 0) < 0) "Expired" else "Expires") to dLong(c.due))
                 add("Data this period" to (q?.let { bytes(it.num("month_total")) } ?: c.useMonth)); add("Data today" to (q?.let { bytes(it.num("day_total")) } ?: c.useDay))
-                add("Phone" to c.phone); add("Location" to c.loc)
+                add("Phone" to c.phone); add("Customer since" to dLong(c.created))
                 add("IP address" to ip.ifEmpty { if (d.busy) "…" else "—" }); add("Router MAC" to (i?.str("mac")?.ifEmpty { c.mac } ?: c.mac))
-                add("ONU" to (o?.let { "PON ${it.pon} / ${it.no}" + (it.dist?.let { m -> ", ${nf(m)} m" } ?: "") } ?: if (d.busy) "…" else "Not linked")); add("Customer since" to dLong(c.created))
+                add("ONU" to (o?.let { "PON ${it.pon} / ${it.no}" + (it.dist?.let { m -> ", ${nf(m)} m" } ?: "") } ?: if (d.busy) "…" else "Not linked"))
                 if (i != null) { if (i.optBoolean("online") && i.str("uptime").isNotEmpty()) add("Connected for" to i.str("uptime")); add("Last disconnected" to at(i.str("disconnected_at"))) }
             }) }
             UsageCard(vm, c, d.net, d.busy)
@@ -188,7 +191,7 @@ fun reminder(c: Customer) = buildString {
     } }
     val body = { JSONObject().put("ppp", c.ppp) }; val close = { dlg = "" }
     when (dlg) {
-        "wa" -> Sheet("WhatsApp", close, c.name) { Card { Item("Payment reminder", if (c.owes) "Total due ${rs(c.total)}" else "Nothing is due", "bill", tone = 1, onClick = { whatsapp(x, c.phone, reminder(c)); close() }); Line(); Item("Open chat", "Without a message", "chat", tone = 1, onClick = { whatsapp(x, c.phone, ""); close() }) } }
+        "wa" -> Sheet("WhatsApp", close, c.name) { Card { Item("Payment reminder", if (c.owes) "Total due ${rs(c.total)}" else "Nothing is due", "bill", tone = 1, onClick = { whatsapp(x, c.phone, reminder(c)); close() }); Line(); Item("Open chat", "Without a message", "whatsapp", tone = 1, onClick = { whatsapp(x, c.phone, ""); close() }) } }
         "note" -> Form(vm, "Follow-up note", "Save note", close) { f -> var n by remember { mutableStateOf(c.note) }; var dt by remember { mutableStateOf(c.noteDate) }
             Field("Note", n, lines = 2) { n = it }; DateField("Promised date", dt) { dt = it }
             f("followup") { body().put("note", n).put("date", dt).put("clear", n.isBlank() && dt.isEmpty()) } }
@@ -238,7 +241,7 @@ private fun logName(a: String) = when (a) { "discontinued" -> "Discontinued"; "r
         Row(Modifier.fillMaxWidth().clip(s).background(pal.card).border(1.dp, pal.line, s).clickable { open = true }.heightIn(min = 56.dp).padding(start = 16.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) { T(if (v.isEmpty()) "Choose a date" else dLong(v), Modifier.weight(1f), 16, 600, if (v.isEmpty()) pal.mut else pal.ink); if (v.isNotEmpty()) IconButton({ on("") }) { Ic("x", size = 18.dp, tint = pal.mut, desc = "Clear date") } } }
     if (open) { val st = rememberDatePickerState(day(v)?.toEpochDay()?.times(86400000L)); DatePickerDialog({ open = false }, { TextButton({ st.selectedDateMillis?.let { on(java.time.LocalDate.ofEpochDay(it / 86400000L).toString()) }; open = false }) { T("Choose", w = 800, color = pal.btx) } }, colors = DatePickerDefaults.colors(containerColor = pal.card)) { DatePicker(st, colors = DatePickerDefaults.colors(containerColor = pal.card)) } }
 }
-@Composable private fun Spark(j: JSONObject, m: Modifier) { val s = remember(j) { Signal(j, 7) }; val col = pal.brand
+@Composable private fun Spark(j: JSONObject, m: Modifier) { val s = remember(j) { Signal(j, 7) }; val col = Color(0xFF2FA8C8)
     Canvas(m) { if (s.points.size < 2) return@Canvas; val lo = s.points.minOf { it.v } - 1; val hi = s.points.maxOf { it.v } + 1; val t0 = s.start; val all = java.time.Duration.between(t0, s.now).seconds.toFloat().coerceAtLeast(1f)
         fun pt(p: SigPoint) = Offset(4f + (size.width - 14f) * java.time.Duration.between(t0, p.t).seconds / all, (size.height * (hi - p.v) / (hi - lo)).toFloat())
         val path = Path(); s.points.forEachIndexed { i, p -> val o = pt(p); if (i == 0 || (s.offs + s.gaps).any { it.a < p.t && it.b > s.points[i - 1].t }) path.moveTo(o.x, o.y) else path.lineTo(o.x, o.y) }

@@ -14,6 +14,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
+/** The pages of an "ONU signal only" account */
+val SOLO = listOf("signal", "settings", "update")
 data class Scr(val id: String, val arg: String = "", val title: String = "")
 class Toast(val text: String, val bad: Boolean)
 class Detail {
@@ -43,6 +45,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
     var pushOn by mutableStateOf(Push.on); private set
     var tab by mutableStateOf("home")
     val stack = mutableStateListOf<Scr>()
+    var sort by mutableStateOf("due"); var wantSearch by mutableStateOf(false)
     var filter by mutableStateOf("all"); var query by mutableStateOf(""); var place by mutableStateOf("")
     var theme by mutableStateOf(Store.theme); private set
     var hide by mutableStateOf(Store.hideMoney); private set
@@ -128,14 +131,21 @@ class Vm(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { runCatching { Api.call("logout") } ; Store.signOut() }
         Store.pass = ""; Watch.stop(getApplication())
         me = null; dash = null; onus = emptyList(); router = null; details.clear(); usage.clear(); stack.clear(); tab = "home"; error = ""; locked = false; plans = emptyList()
-        filter = "all"; query = ""; place = ""; link.stop(); quiet(); follow = emptySet()
+        filter = "all"; query = ""; place = ""; sort = "due"; link.stop(); quiet(); follow = emptySet()
     }
 
     fun refresh(show: Boolean = true) = viewModelScope.launch {
         if (loading) return@launch
-        if (show || dash == null) loading = true
+        if (show || dash == null && me?.onuOnly != true) loading = true
+        if (me?.onuOnly == true) {                                                   // no customers, bills or amounts for this account
+            val r = launch { runCatching { router = Router(Api.call("router")).also { Watch.onRouter(getApplication(), it) } } }
+            try { val j = Api.call("onus"); Store.saveData("onus", j.toString()); readOnus(j); rev++; error = ""; stale = false }
+            catch (e: ApiError) { if (e.code == 401) { signOut(); say("Please sign in again.", true) } else { error = e.message ?: ""; stale = onus.isNotEmpty() } }
+            catch (e: Exception) { error = "The answer from the server could not be read." }
+            r.join(); loading = false; return@launch
+        }
         val r = launch { runCatching { router = Router(Api.call("router")).also { Watch.onRouter(getApplication(), it) } } }
-        val o = launch { if (me?.can("devices") == true) runCatching { val j = Api.call("onus"); Store.saveData("onus", j.toString()); readOnus(j) } }
+        val o = launch { if (me?.onuSee == true) runCatching { val j = Api.call("onus"); Store.saveData("onus", j.toString()); readOnus(j) } }
         try {
             val j = Api.call("dashboard"); val n = Dash(j); runCatching { Watch.onDash(getApplication(), n, me) }; lay(n); dash = n; rev++; Store.saveData("dash", j.toString()); error = ""; stale = false
         } catch (e: ApiError) {
@@ -150,8 +160,9 @@ class Vm(app: Application) : AndroidViewModel(app) {
         val d = detail(ppp); if (d.busy) return@launch
         usage.keys.filter { it.startsWith("$ppp|") }.forEach { usage.remove(it) }
         d.busy = true; d.error = ""
-        val a = launch { try { d.ledger = Api.call("ledger", mapOf("ppp" to ppp, "price" to "${customer(ppp)?.price ?: 0.0}")) } catch (e: ApiError) { d.error = e.message ?: "" } }
-        val b = launch { runCatching { d.net = Api.call("netinfo", mapOf("ppp" to ppp)) } }
+        val far = me?.onuOnly == true || customer(ppp) == null && onus.any { it.ppp.equals(ppp, true) }        // an ONU of another location: only its signal
+        val a = launch { if (!far) try { d.ledger = Api.call("ledger", mapOf("ppp" to ppp, "price" to "${customer(ppp)?.price ?: 0.0}")) } catch (e: ApiError) { d.error = e.message ?: "" } }
+        val b = launch { if (!far) runCatching { d.net = Api.call("netinfo", mapOf("ppp" to ppp)) } }
         val c = launch { runCatching { d.onu = Api.call("onu", mapOf("ppp" to ppp)) } }
         a.join(); b.join(); c.join(); d.busy = false
     }
@@ -172,6 +183,8 @@ class Vm(app: Application) : AndroidViewModel(app) {
     fun handle(go: String) {
         if (me == null || go.isEmpty()) return
         when {
+            me?.onuOnly == true -> { stack.clear(); if (go.startsWith("c:")) open("signal", go.drop(2)) else if (go == "update") open("update") else if (go.startsWith("s:")) go.drop(2).split("|").let { if (it[0] in SOLO) open(it[0], it.getOrElse(1) { "" }) } }
+            go.startsWith("c:") && customer(go.drop(2)) == null && onus.any { it.ppp.equals(go.drop(2), true) } -> { goTab("network"); open("signal", go.drop(2)) }
             go.startsWith("c:") -> { goTab("customers"); open("customer", go.drop(2)) }
             go == "network" -> goTab("network")
             go == "update" -> open("update")

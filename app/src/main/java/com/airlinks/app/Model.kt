@@ -104,8 +104,12 @@ class Me(j: JSONObject) {
     val username = j.str("username"); val name = j.str("name"); val role = j.str("role")
     val locations = j.optJSONArray("locations")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList()
     private val perms = j.optJSONObject("perms") ?: JSONObject()
+    /** This account sees ONU signals and nothing else */
+    val onuOnly = j.optBoolean("onu_only")
+    val onuAll get() = can("onu_all") || "all" in locations
+    val onuSee get() = onuOnly || can("devices") || can("onu_view") || can("onu_all")
     val admin = role != "standard"; val top = role == "superadmin"
-    val roleName = when (role) { "superadmin" -> "Administrator"; "admin" -> "Admin"; else -> "Collector" }
+    val roleName = if (onuOnly) "ONU signal only" else when (role) { "superadmin" -> "Administrator"; "admin" -> "Admin"; else -> "Collector" }
     fun can(p: String) = perms.optBoolean(p)
 }
 
@@ -116,18 +120,29 @@ class Dash(j: JSONObject) {
     val by = rows.associateBy { it.ppp.lowercase() }
     val users = j.list("users").associate { it.str("username") to it.str("name") }
     val active = rows.filter { !it.off }
+    /** Cash of last month up to the same day and time; an older server does not send it */
+    val lastGot = j.numOrNull("last_month_got")
     val online get() = active.count { it.online == true }; val offline get() = active.count { it.online == false }
     class Got(val c: Customer, val p: Pay)
     val got: List<Got> = active.flatMap { c -> c.pays.map { Got(c, it) } }.sortedByDescending { it.p.at }
     val gotToday = got.filter { it.p.at.take(10) == today }
+    /** Today against yesterday, and this month against last month, each up to the same time of the day. Null = nothing to compare with. */
+    val dayUp: Int? get() { val n = time(at) ?: return null; val y = n.minusDays(1); if (y.month != n.month) return null
+        return up(gotToday.sumOf { it.p.amt }, got.filter { g -> time(g.p.at)?.let { it.toLocalDate() == y.toLocalDate() && !it.isAfter(y) } == true }.sumOf { it.p.amt }) }
+    val monthUp: Int? get() = lastGot?.let { up(got.sumOf { g -> g.p.amt }, it) }
+    private fun up(a: Double, b: Double) = if (b < 1) null else ((a - b) * 100 / b).roundToLong().toInt().coerceIn(-100, 999)
     fun userName(u: String) = users[u]?.ifEmpty { u } ?: u
 }
 
 class Onu(j: JSONObject) {
     val mac = j.str("mac"); val pon = j.optInt("pon"); val no = j.optInt("onu"); var online by mutableStateOf(j.optBoolean("online"))
-    var rx: Double? by mutableStateOf(j.numOrNull("rx")); val temp = j.numOrNull("temp"); val dist = j.numOrNull("distance"); val ppp = j.str("ppp")
+    var rx: Double? by mutableStateOf(j.numOrNull("rx")); val temp = j.numOrNull("temp"); val dist = j.numOrNull("distance"); val ppp = j.str("ppp"); val name = j.str("name")
     val onSince = j.str("on_since"); var offSince = j.str("off_since")
     val level get() = lvl(rx)
+    /** Full name or PPP name; the MAC works too */
+    fun matches(q: String, full: String): Boolean { val s = q.trim().lowercase(); if (s.isEmpty()) return true
+        if (full.lowercase().contains(s) || ppp.lowercase().contains(s)) return true
+        val h = s.filter { it in "0123456789abcdef" }; return h.length >= 4 && s.all { it in "0123456789abcdef:-. " } && mac.lowercase().filter { it in "0123456789abcdef" }.contains(h) }
 }
 fun lvl(rx: Double?): Int = if (rx == null) -1 else if (rx < -27) 2 else if (rx < -25) 1 else 0
 val LVL = listOf("Good", "Weak", "Very low")

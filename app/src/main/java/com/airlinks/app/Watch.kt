@@ -39,7 +39,7 @@ class Watch(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
         /** The server has news about a payment or a suspended customer */
         suspend fun look(c: Context) = one.withLock {
             val me = Store.readData("me")?.let { runCatching { Me(JSONObject(it)) }.getOrNull() }
-            if (Store.user.isNotEmpty()) runCatching { Dash(Api.call("dashboard")) }.getOrNull()?.let { onDash(c, it, me) }
+            if (Store.user.isNotEmpty() && me?.onuOnly != true) runCatching { Dash(Api.call("dashboard")) }.getOrNull()?.let { onDash(c, it, me) }
         }
         fun test(c: Context) = say(c, 6, "network", "Instant notifications work", "This phone hears about the router, suspended customers and payments at once.", "network")
 
@@ -51,7 +51,7 @@ class Watch(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
             Store.setMark("full", "$now")
             runCatching { Push.sync(c) }
             val me = Store.readData("me")?.let { runCatching { Me(JSONObject(it)) }.getOrNull() }
-            if (me?.can("devices") == true && (Store.notify("cut") || Store.notify("signal"))) runCatching { Api.call("onus").list("onus").map { Onu(it) } }.getOrNull()?.let { l ->
+            if (me?.onuSee == true && (Store.notify("cut") || Store.notify("signal"))) runCatching { Api.call("onus").list("onus").map { Onu(it) } }.getOrNull()?.let { l ->
                 if (Store.notify("cut")) cuts(l, 2).forEach {
                     val k = "${it.pon}@${it.at.toLocalDate()} ${it.at.hour}"
                     if (Store.mark("cut${it.pon}") != k) { Store.setMark("cut${it.pon}", k); say(c, 10 + it.pon, "network", "${it.count} ONUs offline on PON ${it.pon}", "They went off together at ${clock(it.at)}. Check the line and the power there.", "network") }
@@ -66,7 +66,7 @@ class Watch(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
                 if (Store.notify("signal")) fell.take(3).forEach { say(c, it.mac.hashCode(), "network", "Signal dropped to ${db(it.rx!!)} dBm", "${it.ppp}, PON ${it.pon} / ${it.no}. Check the fibre and connectors.", "c:" + it.ppp) }
             }
             runCatching { Updater.fetch() }.getOrNull()?.let { if (Store.mark("version") != "${it.code}") { Store.setMark("version", "${it.code}"); say(c, 4, "billing", "New app version ${it.name}", "Open Airlinks to download and install it.", "update") } }
-            runCatching { Dash(Api.call("dashboard")) }.getOrNull()?.let { onDash(c, it, me) }
+            if (me?.onuOnly != true) runCatching { Dash(Api.call("dashboard")) }.getOrNull()?.let { onDash(c, it, me) }
         }
 
         /** A customer somebody follows went online or offline */
