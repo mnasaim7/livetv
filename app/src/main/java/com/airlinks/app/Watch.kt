@@ -36,9 +36,11 @@ class Watch(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
         private val one = Mutex()
         private val EVERY = if (BuildConfig.QA) 60_000L else 5 * 60_000L
 
+        /** Who is signed in, as the server last said */
+        private fun who(): Me? = Store.readData("me")?.let { runCatching { JSONObject(it).let { j -> Me(j.optJSONObject("user") ?: j) } }.getOrNull() }
         /** The server has news about a payment or a suspended customer */
         suspend fun look(c: Context) = one.withLock {
-            val me = Store.readData("me")?.let { runCatching { Me(JSONObject(it)) }.getOrNull() }
+            val me = who()
             if (Store.user.isNotEmpty() && me != null && !me.onuOnly) runCatching { Dash(Api.call("dashboard")) }.getOrNull()?.let { onDash(c, it, me) }
         }
         fun test(c: Context) = say(c, 6, "network", "Instant notifications work", "This phone hears about the router, suspended customers and payments at once.", "network")
@@ -50,7 +52,7 @@ class Watch(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
             if (!BuildConfig.QA && now - last in 0..(if (all) 4 else 14) * 60_000L) return@withLock
             Store.setMark("full", "$now")
             runCatching { Push.sync(c) }
-            val me = Store.readData("me")?.let { runCatching { Me(JSONObject(it)) }.getOrNull() }
+            val me = who()
             if (me?.onuSee == true && (Store.notify("cut") || Store.notify("signal"))) runCatching { Api.call("onus").list("onus").map { Onu(it) } }.getOrNull()?.let { l ->
                 if (Store.notify("cut")) cuts(l, 2).forEach {
                     val k = "${it.pon}@${it.at.toLocalDate()} ${it.at.hour}"

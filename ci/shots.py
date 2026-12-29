@@ -128,6 +128,10 @@ sh('input swipe 540 1500 540 1150 400'); time.sleep(1); x = ui(); m = re.search(
 if m: tap(m[1], 2.5); shot('u_days'); g = find('Data usage graph'); sh('input tap 400 %d' % g[1]); time.sleep(1); sh('input swipe 540 1500 540 1150 400'); time.sleep(1); m = re.search(r'text="(See the hours of [^"]+)"', ui())
 if m: tap(m[1], 2.5); shot('u_hours')
 else: bad.append('usage does not open')
+for _ in range(6):
+    p = find('This period')
+    if p and p[1] > 500: break
+    sh('input swipe 540 900 540 1300 400'); time.sleep(1)
 for t, n in (('This period', 'u_period'), ('Today', 'u_today'), ('15 min', 'u_live')): tap(t, 1.5); shot(n)
 sh('wm size 640x1136; wm density 320'); time.sleep(4); shot('u_small'); sh('wm size 1080x2340; wm density 420'); time.sleep(3)
 # notifications with the app closed: router off and on, one for every suspended customer
