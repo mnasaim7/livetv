@@ -113,7 +113,7 @@ fun reminder(c: Customer) = buildString {
     Column {
         Bar("Customer profile", onBack = { vm.back() }) { if (c != null) IcoBtn("dots", "More options") { menu = true } }
         if (c == null) { Page { if (vm.loading) Loading() else Card { Empty("Customer not found", "Refresh the list and try again.") } }; return@Column }
-        Page(pull = { vm.refresh(false); vm.loadDetail(ppp) }, busy = d.busy && d.ledger != null, bottom = if (c.off) ({ Btn("Reactivate connection", icon = "renew") { if (me.can("discontinue") && !c.part) dlg = "reactivate" else vm.deny() } }) else ({ Btn("Collect payment", icon = "cash", tone = 1) { vm.open("collect", c.ppp) } }) else null) {
+        Page(pull = { vm.refresh(false); vm.loadDetail(ppp) }, busy = d.busy && d.ledger != null, bottom = if (c.off) ({ Btn("Reactivate connection", icon = "renew") { if (me.can("discontinue") && !c.part) dlg = "reactivate" else vm.deny() } }) else ({ Btn("Collect payment", icon = "cash", tone = 1) { vm.open("collect", c.ppp) } })) {
             Row(horizontalArrangement = Arrangement.spacedBy(15.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(72.dp).clip(RoundedCornerShape(20.dp)).background(Teal), Alignment.Center) { T(initials(c.name), size = 25, w = 800, color = Color.White) }
                 Column(Modifier.weight(1f)) { T(c.name, size = 21, w = 800)
