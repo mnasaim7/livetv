@@ -72,7 +72,11 @@ if not [p for p in get('/posts') if p[0] == 'login'][2:]: bad.append('did not si
 sh('input keyevent 4'); time.sleep(.8); sh('input keyevent 4'); go('signal|' + C, wait=3); sh('input tap 700 1300'); time.sleep(1); shot('t_signal_touch')
 go('customers', 'dark', wait=2); fill(0, 'afzaal'); time.sleep(1.5); shot('t_search')
 for s, g in [('home', 'home'), ('customers', 'customers'), ('customer', 'customer|' + C), ('collect', 'collect|jora-test-bilal'), ('signal', 'signal|jora-test-bilal'), ('network', 'network'), ('onus', 'onus'), ('alerts', 'alerts'), ('more', 'more'), ('settings', 'settings'), ('staff', 'staff'), ('staffedit', 'staffedit')]: go(g, 'dark', 3); shot('k_' + s)
-tap('ONU signal only', 1.5); shot('k_staff_onu'); fill(0, 'Bilal'); fill(1, 'bilal'); fill(2, 'pass12'); sh('input keyevent 111'); time.sleep(1); tap('Save', 3); us = [p[1] for p in get('/posts') if p[0] == 'user_save']; print('STAFF', us)
+get('/old'); go('home', 'dark', 2); go('staffedit', 'dark', 4); tap('ONU signal only', 1.5); tap('Save', 3); shot('k_staff_old')
+if 'still has the old billing files' not in ui(): bad.append('no word about old billing files')
+get('/new'); tap('Save', 3); shot('k_staff_new')
+if 'Save once more' not in ui(): bad.append('new billing files are not noticed without a new login')
+go('home', 'dark', 2); go('staffedit', 'dark', 4); tap('ONU signal only', 1.5); shot('k_staff_onu'); fill(0, 'Bilal'); fill(1, 'bilal'); fill(2, 'pass12'); sh('input keyevent 111'); time.sleep(1); tap('Save', 3); us = [p[1] for p in get('/posts') if p[0] == 'user_save']; print('STAFF', us)
 if not us or us[-1].get('onu_only') is not True or [k for k, v in us[-1]['perms'].items() if v] != ['onu_view', 'onu_all'] or len(us[-1]['locations']) != 6: bad.append('ONU-only account saved wrong')
 go('staff', 'dark', 3); tap('Ali', 3); shot('k_ali')
 for _ in range(5):

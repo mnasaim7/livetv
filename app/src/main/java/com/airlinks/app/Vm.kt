@@ -60,9 +60,9 @@ class Vm(app: Application) : AndroidViewModel(app) {
             Store.readData("me")?.let { runCatching { readMe(JSONObject(it)) } }
             Store.readData("dash")?.let { runCatching { dash = Dash(JSONObject(it)) } }
             Store.readData("onus")?.let { runCatching { readOnus(JSONObject(it)) } }
-            if (me != null) { refresh(); Watch.start(app); viewModelScope.launch { Push.sync(app, true); pushOn = Push.on; follow = Push.follow } } else signOut()
+            if (me != null) { refresh(); loadMe(); Watch.start(app); viewModelScope.launch { Push.sync(app, true); pushOn = Push.on; follow = Push.follow } } else signOut()
         }
-        viewModelScope.launch { while (true) { delay(60_000); if (me != null && visible && !loading) { runCatching { router = Router(Api.call("router")).also { Watch.onRouter(getApplication(), it) } }; if (++tick % 3 == 0) refresh(false) } } }
+        viewModelScope.launch { while (true) { delay(60_000); if (me != null && visible && !loading) { runCatching { router = Router(Api.call("router")).also { Watch.onRouter(getApplication(), it) } }; if (++tick % 3 == 0) { refresh(false); loadMe() } } } }
     }
     @Volatile var visible = false; private var tick = 0
 
@@ -117,6 +117,17 @@ class Vm(app: Application) : AndroidViewModel(app) {
         me = Me(j.optJSONObject("user") ?: j)
         j.optJSONArray("locations")?.takeIf { j.has("user") }?.let { a -> allLocs = (0 until a.length()).map { a.optString(it) } }
         j.optJSONObject("perm_list")?.let { p -> permList = p.keys().asSequence().map { it to p.optString(it) }.toList() }
+    }
+    /** Asks the server what this person may do. Without it a change of access would only show after the next login. */
+    fun loadMe(then: () -> Unit = {}) = viewModelScope.launch {
+        val before = me ?: return@launch
+        val j = runCatching { Api.call("me") }.getOrNull()
+        if (j != null && me?.username == before.username && j.optJSONObject("user") != null && j.toString() != Store.readData("me")) {
+            Store.saveData("me", j.toString()); readMe(j); val now = me!!
+            if (now.onuOnly != before.onuOnly) { stack.clear(); details.clear(); if (now.onuOnly) { dash = null; Store.saveData("dash", "") } }
+            if (now.onuOnly != before.onuOnly || now.onuSee != before.onuSee || now.onuAll != before.onuAll || now.locations != before.locations) { if (!now.onuSee) { onus = emptyList(); Store.saveData("onus", "") }; link.stop(); quiet(); Push.sync(getApplication(), true); while (loading) delay(200); refresh(false) }
+        }
+        then()
     }
     private fun readOnus(j: JSONObject) { val l = j.list("onus").map { Onu(it) }; lay(l); onus = l; onuAt = j.str("at") }
 

@@ -96,7 +96,7 @@ private fun monthName(m: String) = runCatching { java.time.YearMonth.parse(m).fo
 @Composable fun StaffEdit(vm: Vm, arg: String) {
     val old = remember { if (arg.isEmpty()) null else JSONObject(arg) }; val o = old?.let { Me(it) }
     var name by rememberSaveable { mutableStateOf(o?.name ?: "") }; var user by rememberSaveable { mutableStateOf(o?.username ?: "") }; var pass by rememberSaveable { mutableStateOf("") }; var role by rememberSaveable { mutableStateOf(if (o?.role == "admin") "admin" else if (o?.onuOnly == true) "onu" else "standard") }
-    val knows = remember { vm.permList.any { it.first == "onu_view" } }                                         // the billing files on the server know the ONU access
+    val knows = vm.permList.any { it.first == "onu_view" }; LaunchedEffect(Unit) { vm.loadMe() }                                         // the billing files on the server know the ONU access
     var see by rememberSaveable { mutableStateOf(if (o == null) "none" else if (o.can("onu_all")) "all" else if (o.can("devices") || o.can("onu_view")) "own" else "none") }
     val locs = remember { mutableStateListOf<String>().apply { addAll(o?.locations?.filter { it != "all" } ?: emptyList()) } }
     val pv = remember { mutableStateMapOf<String, Boolean>().apply { vm.permList.forEach { (k, _) -> put(k, o?.can(k) ?: (k in listOf("pay", "see_amounts", "collections"))) } } }
@@ -107,7 +107,7 @@ private fun monthName(m: String) = runCatching { java.time.YearMonth.parse(m).fo
             if (knows) { if (role == "onu") vm.permList.forEach { (k, _) -> p.put(k, false) }; if (role == "onu") p.put("onu_view", true).put("onu_all", see == "all") else if (role == "standard") p.put("onu_view", see != "none").put("onu_all", see == "all") }
             JSONObject().put("username", user).put("name", name).put("password", pass).put("role", if (role == "admin") "admin" else "standard").put("onu_only", role == "onu").put("locations", org.json.JSONArray(if (role == "admin") listOf("all") else if (every) vm.allLocs else locs.toList())).put("perms", p)
         }
-        Page(bottom = { Btn("Save", busy = busy) { if (role == "onu" && !knows) err = "First put the new billing files on the server, then this works." else { busy = true; err = ""; vm.act("user_save", send(), fail = { busy = false; err = it }) { vm.back() } } } }) {
+        Page(bottom = { Btn("Save", busy = busy) { if (role == "onu" && !knows) { busy = true; err = ""; vm.loadMe { busy = false; err = if (vm.permList.any { it.first == "onu_view" }) "Please press Save once more." else "The server still has the old billing files. Upload api.php, lib_onu.php and lib_push.php, then try again." } } else { busy = true; err = ""; vm.act("user_save", send(), fail = { busy = false; err = it }) { vm.back() } } } }) {
             Err(err); Field("Full name", name) { name = it }
             if (o == null) Field("Username", user, note = "3 to 40 letters, numbers, dot, dash or underscore", kb = KeyboardType.Ascii) { user = it.lowercase().filter { c -> c.isLetterOrDigit() || c in "._-" } }
             Field(if (o == null) "Password" else "New password", pass, hint = if (o == null) "" else "Leave empty to keep", kb = KeyboardType.Password, last = true) { pass = it }

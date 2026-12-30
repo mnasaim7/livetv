@@ -41,12 +41,12 @@ def usage(f, t):
     elif d > 2: p = ser(a, 24, 60, 4e8)
     else: p = ser(a, 12, 5, 4e7)
     return dict(points=p, up=sum(r[1] for r in p), down=sum(r[2] for r in p))
-LINE = dict(username='line', name='Bilal, line man', role='standard', locations=[l for l, _ in LOC], perms={k: k in ('onu_view', 'onu_all') for k in PERMS}, onu_only=True); ASKED = []
+LINE = dict(username='line', name='Bilal, line man', role='standard', locations=[l for l, _ in LOC], perms={k: k in ('onu_view', 'onu_all') for k in PERMS}, onu_only=True); ASKED = []; OLD = []
 def answer(a, q, b, who='mnasaim'):
     now = NOW(); ppp = (q.get('ppp') or [''])[0] or b.get('ppp', '')
     user = dict(username='mnasaim', name='Administrator', role='superadmin', locations=['all'], perms={k: True for k in PERMS})
     if who == 'line': ASKED.append(a)
-    if a == 'me': return dict(user=LINE if who == 'line' else user, locations=[l for l, _ in LOC], perm_list=PERMS)
+    if a == 'me': return dict(user=LINE if who == 'line' else user, locations=[l for l, _ in LOC], perm_list={k: v for k, v in PERMS.items() if not (OLD and k.startswith('onu_'))})
     if a == 'dashboard': return dict(month=now.strftime('%Y-%m'), today=now.strftime('%Y-%m-%d'), generated_at=F(now), warning='', rows=rows, trend=[], last_month_got=61000, users=[user, dict(username='ali', name='Ali'), dict(username='sajid', name='Sajid')], net_live=NET['live'])
     if a == 'router': return dict(state=NET['state'], age=24, seen_at=F(NET['down'] or now), since=F(now), fast=True, name='main', uptime='3w2d04:05:06', cpu='7', version='7', connected=183, events=NET['ev'] + EV0)
     if a == 'onus': return dict(onus=onus, at=F(now - D.timedelta(minutes=2)), stale=False)
@@ -114,6 +114,7 @@ class H(BaseHTTPRequestHandler):
             if self.headers.get('Authorization') == 'Basic YWRtaW46dGVzdA==': return self.out(200, b'<meta name=viewport content="width=device-width"><h2>Test OLT page</h2>', 'text/html')
             self.send_response(401); self.send_header('WWW-Authenticate', 'Basic realm="OLT"'); self.send_header('Content-Length', '0'); self.end_headers(); return
         if u.path == '/watch': return self.out(200, WATCH)
+        if u.path in ('/old', '/new'): OLD[:] = [1] if u.path == '/old' else []; return self.out(200, {})
         if u.path == '/asked': return self.out(200, sorted(set(ASKED)))
         if u.path == '/posts': return self.out(200, POSTS)
         self.api(q, {})
