@@ -85,6 +85,8 @@ class Customer(j: JSONObject) {
     val pays = j.optJSONArray("pays")?.arrs()?.map { Pay(it.optInt(0), it.optDouble(1, 0.0), it.optString(2), it.optString(3), it.optString(4)) } ?: emptyList()
     val bills = j.optJSONArray("bills")?.arrs()?.map { Bill(it.optString(0), it.optString(1), it.optDouble(2, 0.0)) } ?: emptyList()
 
+    /** A customer of a location with partial access: the connection and the ONU, without bills and payments */
+    val part = j.optBoolean("part")
     val suspended = state == "suspended" || state == "warning" || state == "inactive"
     val owes = total > 0.009
     val due: String get() = expiry.ifEmpty { to }
@@ -106,8 +108,10 @@ class Me(j: JSONObject) {
     private val perms = j.optJSONObject("perms") ?: JSONObject()
     /** This account sees ONU signals and nothing else */
     val onuOnly = j.optBoolean("onu_only")
+    /** Locations with partial access. Null: the server does not know them yet */
+    val part: List<String>? = j.optJSONArray("part")?.let { a -> (0 until a.length()).map { a.optString(it) } }
     val onuAll get() = can("onu_all") || "all" in locations
-    val onuSee get() = onuOnly || can("devices") || can("onu_view") || can("onu_all")
+    val onuSee get() = onuOnly || can("devices") || can("onu_view") || can("onu_all") || !part.isNullOrEmpty()
     val admin = role != "standard"; val top = role == "superadmin"
     val roleName = if (onuOnly) "ONU signal only" else when (role) { "superadmin" -> "Administrator"; "admin" -> "Admin"; else -> "Collector" }
     fun can(p: String) = perms.optBoolean(p)
@@ -136,7 +140,7 @@ class Dash(j: JSONObject) {
 
 class Onu(j: JSONObject) {
     val mac = j.str("mac"); val pon = j.optInt("pon"); val no = j.optInt("onu"); var online by mutableStateOf(j.optBoolean("online"))
-    var rx: Double? by mutableStateOf(j.numOrNull("rx")); val temp = j.numOrNull("temp"); val dist = j.numOrNull("distance"); val ppp = j.str("ppp"); val name = j.str("name")
+    var rx: Double? by mutableStateOf(j.numOrNull("rx")); val temp = j.numOrNull("temp"); val dist = j.numOrNull("distance"); val ppp = j.str("ppp"); val name = j.str("name"); val loc = j.str("loc")
     val onSince = j.str("on_since"); var offSince = j.str("off_since")
     val level get() = lvl(rx)
     /** Full name or PPP name; the MAC works too */

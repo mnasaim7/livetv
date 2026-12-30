@@ -63,10 +63,11 @@ const val OLT_IP = "10.20.30.200"
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) { T("PON $p", Modifier.weight(1f), w = 700); T("$n online", w = 700, color = if (bad) pal.bad else pal.ok); Sub("of ${l.size}") }
                         Box(Modifier.fillMaxWidth().height(10.dp).clip(CircleShape).background(pal.sink)) { Box(Modifier.fillMaxHeight().fillMaxWidth(f).clip(CircleShape).background(if (bad) Color(0xFFF04452) else Color(0xFF2BB673))) }
                     } } }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Btn("All ONUs", Modifier.weight(1f), "onu") { vm.open("onus") }; if (vm.me?.can("devices") == true) Btn("Open OLT", Modifier.weight(1f), "router", 4) { vm.go(Scr("device", OLT_IP, "OLT management")) } }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { Btn("All ONUs", Modifier.weight(1f), "onu") { vm.open("onus") }; Btn("Open OLT", Modifier.weight(1f), "router", 4) { vm.go(Scr("device", OLT_IP, "OLT management")) } }
                 val low = vm.onus.filter { it.online && it.level == 2 }.sortedBy { it.rx }
                 if (low.isNotEmpty()) { H2("Very low signal"); Card { low.take(6).forEachIndexed { i, o -> if (i > 0) Line(); OnuRow(vm, o) }; if (low.size > 6) { Line(); Box(Modifier.fillMaxWidth().clickable { vm.open("onus", "low") }.padding(15.dp), Alignment.Center) { T("Show all ${low.size}", w = 700, color = pal.btx) } } } }
             }
+            if (!dev) { H2("ONUs"); NoAccess() }
             if (log && r != null) Sheet("Router outages", { log = false }) { Card { if (r.events.isEmpty()) Empty("None recorded yet", "Outages show here with their time and length.") else r.events.forEachIndexed { i, (a, b) -> if (i > 0) Line(); val s = time(a); val e = time(b); if (s != null && e != null) Item(dur(s, e), span(s, e), "router", tone = 3) } } }
         }
     }
@@ -74,29 +75,26 @@ const val OLT_IP = "10.20.30.200"
 fun onuName(vm: Vm, o: Onu) = vm.customer(o.ppp)?.name ?: o.name.ifEmpty { o.ppp.ifEmpty { "Not linked" } }
 @Composable fun OnuRow(vm: Vm, o: Onu) = Item(onuName(vm, o), "PON ${o.pon} / ${o.no}" + (o.dist?.let { ", ${nf(it)} m" } ?: "") + (if (!o.online) time(o.offSince)?.let { ", off since ${at(it)}" } ?: "" else ""), "onu", ppp = o.ppp, tone = if (!o.online) 3 else o.level.let { if (it == 2) 3 else if (it == 1) 2 else if (it == 0) 1 else 4 }, subMax = 3, onClick = if (o.ppp.isNotEmpty()) ({ vm.open("signal", o.ppp) }) else null) {
     if (!o.online) Tag("Offline", 3) else { T(o.rx?.let { db(it) } ?: "—", w = 800, color = when (o.level) { 2 -> pal.bad; 1 -> pal.warn; 0 -> pal.ok; else -> pal.mut }); Sub("dBm") } }
-/** Every ONU with a search. [solo]: the only page of an "ONU signal only" account */
-@Composable fun Onus(vm: Vm, arg: String, solo: Boolean = false) {
-    var f by rememberSaveable { mutableStateOf(if (arg == "low") "low" else "all") }; var pon by rememberSaveable { mutableStateOf(if (arg.startsWith("p")) arg.drop(1).toIntOrNull() ?: 0 else 0) }; var q by rememberSaveable { mutableStateOf("") }; var out by remember { mutableStateOf(false) }
+/** Every ONU with a search */
+@Composable fun Onus(vm: Vm, arg: String) {
+    var f by rememberSaveable { mutableStateOf(if (arg == "low") "low" else "all") }; var pon by rememberSaveable { mutableStateOf(if (arg.startsWith("p")) arg.drop(1).toIntOrNull() ?: 0 else 0) }; var q by rememberSaveable { mutableStateOf("") }
     val rev = vm.rev; val base = vm.onus.filter { (pon == 0 || it.pon == pon) && it.matches(q, onuName(vm, it)) }; val T1 = listOf("all" to "All", "off" to "Offline", "low" to "Low signal", "free" to "Not linked")
     val ok: (String, Onu) -> Boolean = { k, o -> when (k) { "off" -> !o.online; "low" -> o.online && o.level >= 1; "free" -> o.ppp.isEmpty(); else -> true } }
     val l = base.filter { ok(f, it) }.sortedWith(if (f == "low") compareBy { it.rx } else if (f == "off") compareByDescending { it.offSince } else compareBy<Onu> { it.pon }.thenBy { it.no })
     val st = androidx.compose.foundation.lazy.rememberLazyListState(); LaunchedEffect(f, pon, q) { st.scrollToItem(0) }
     Column {
-        if (solo) Bar("ONU signal", vm.me?.name ?: "", beside = if (vm.live) ({ LiveTag() }) else null) { IcoBtn("gear", "Settings") { vm.open("settings") }; IcoBtn("out", "Log out") { out = true } }
-        else Bar("ONUs", "${base.count { it.online }} of ${base.size} online" + if (pon > 0) ", PON $pon" else "", { vm.back() }) { IcoBtn("renew", "Refresh") { vm.refresh() } }
-        Column(Modifier.widthIn(max = 760.dp).fillMaxWidth().align(Alignment.CenterHorizontally).then(if (solo) Modifier.imePadding() else Modifier)) {
+        Bar("ONUs", "${base.count { it.online }} of ${base.size} online" + if (pon > 0) ", PON $pon" else "", { vm.back() }) { IcoBtn("renew", "Refresh") { vm.refresh() } }
+        Column(Modifier.widthIn(max = 760.dp).fillMaxWidth().align(Alignment.CenterHorizontally)) {
             Box(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 11.dp)) { Search(q, "Full name or PPP name") { q = it } }
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp), Arrangement.spacedBy(8.dp)) { T1.forEach { (k, t) -> val n = base.count { ok(k, it) }; if (n > 0 || k == "all" || k == f) Chip(t, f == k, n, when (k) { "off" -> 3; "low" -> 2; else -> 4 }) { f = k } } }
             val pons = vm.onus.map { it.pon }.distinct().sorted(); if (pons.size > 1) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 9.dp), Arrangement.spacedBy(8.dp)) { Chip("All PONs", pon == 0) { pon = 0 }; pons.forEach { p -> Chip("PON $p", pon == p) { pon = p } } }
             Spacer(Modifier.height(11.dp))
             Pull(vm.loading, { vm.refresh() }, Modifier.weight(1f)) { LazyColumn(Modifier.fillMaxSize(), st, PaddingValues(start = 20.dp, end = 20.dp, bottom = 26.dp + endPad())) {
-                if (solo) item { Column(Modifier.padding(bottom = if (vm.error.isNotEmpty() || Updater.waiting) 11.dp else 0.dp), Arrangement.spacedBy(9.dp)) { UpdateNote(vm); if (vm.error.isNotEmpty()) Notice(vm.error, if (vm.stale) 2 else 3, action = "Retry") { vm.refresh() } } }
                 if (l.isEmpty()) item { if (vm.onus.isEmpty() && vm.loading) Loading("Loading the ONUs") else Card { Empty("No ONU found", if (q.isNotEmpty()) "Check the spelling, or search by the PPP name." else "Nothing matches this list.") } }
                 itemsIndexed(l, { _, o -> o.mac }) { _, o -> Card(Modifier.padding(bottom = 9.dp), 16.dp) { OnuRow(vm, o) } }
                 if (q.isNotEmpty() && l.isNotEmpty()) item { Sub("${plural(l.size, "ONU")} found", Modifier.fillMaxWidth().padding(6.dp), align = TextAlign.Center) }
             } }
         } }
-    if (out) LogOut(vm) { out = false }
 }
 
 @Composable fun SignalScreen(vm: Vm, ppp: String) {

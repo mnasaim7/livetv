@@ -41,7 +41,7 @@ class Watch(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
         /** The server has news about a payment or a suspended customer */
         suspend fun look(c: Context) = one.withLock {
             val me = who()
-            if (Store.user.isNotEmpty() && me != null && !me.onuOnly) runCatching { Dash(Api.call("dashboard")) }.getOrNull()?.let { onDash(c, it, me) }
+            if (Store.user.isNotEmpty() && me != null && !me.onuOnly) runCatching { Dash(Api.call("dashboard", PARTS)) }.getOrNull()?.let { onDash(c, it, me) }
         }
         fun test(c: Context) = say(c, 6, "network", "Instant notifications work", "This phone hears about the router, suspended customers and payments at once.", "network")
 
@@ -68,7 +68,7 @@ class Watch(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
                 if (Store.notify("signal")) fell.take(3).forEach { say(c, it.mac.hashCode(), "network", "Signal dropped to ${db(it.rx!!)} dBm", "${it.ppp}, PON ${it.pon} / ${it.no}. Check the fibre and connectors.", "c:" + it.ppp) }
             }
             runCatching { Updater.fetch() }.getOrNull()?.let { if (Store.mark("version") != "${it.code}") { Store.setMark("version", "${it.code}"); say(c, 4, "billing", "New app version ${it.name}", "Open Airlinks to download and install it.", "update") } }
-            if (me != null && !me.onuOnly) runCatching { Dash(Api.call("dashboard")) }.getOrNull()?.let { onDash(c, it, me) }
+            if (me != null && !me.onuOnly) runCatching { Dash(Api.call("dashboard", PARTS)) }.getOrNull()?.let { onDash(c, it, me) }
         }
 
         /** A customer somebody follows went online or offline */

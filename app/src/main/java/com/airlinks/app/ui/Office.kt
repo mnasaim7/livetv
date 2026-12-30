@@ -34,16 +34,17 @@ import androidx.biometric.BiometricManager
     Column { Bar("More", " ")
         Page {
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(58.dp).clip(CircleShape).background(pal.hero), Alignment.Center) { T(initials(me.name), size = 20, w = 800, color = Color.White) }; Column { T(me.name, size = 19, w = 800, max = 1, tight = true); Sub(me.roleName) } }
-            val g: @Composable (List<List<Any>?>) -> Unit = { l -> val v = l.filterNotNull(); if (v.isNotEmpty()) Card { v.forEachIndexed { i, r -> if (i > 0) Line(); @Suppress("UNCHECKED_CAST") Item(r[0] as String, r[1] as String, r[2] as String, tone = if (r.size > 4) r[4] as Int else 0, arrow = true, onClick = r[3] as () -> Unit) } } }
+            val g: @Composable (List<List<Any>?>) -> Unit = { l -> val v = l.filterNotNull(); if (v.isNotEmpty()) Card { v.forEachIndexed { i, r -> if (i > 0) Line(); @Suppress("UNCHECKED_CAST") Item(r[0] as String, r[1] as String, r[2] as String, tone = if (r.size > 4) r[4] as Int else 0, arrow = r.size < 6, onClick = r[3] as () -> Unit, end = if (r.size > 5) ({ Shut() }) else null) } } }
             H2("Billing")
-            g(listOf(if (me.can("collections")) listOf("Collections", "Payments today and this month", "cash", { vm.open("collections") }) else null,
+            val item: (Boolean, String, String, String, () -> Unit) -> List<Any> = { ok, t, s, ic, f -> if (ok) listOf(t, s, ic, f) else listOf(t, s, ic, f, 4, "shut") }
+            g(listOf(item(me.can("collections"), "Collections", "Payments today and this month", "cash") { vm.open("collections") },
                 listOf("Defaulters", "2 or more unpaid bills", "bill", { vm.filter = "two"; vm.goTab("customers") }),
                 listOf("Due soon", "Expires within 3 days or already expired", "clock", { vm.filter = "due"; vm.goTab("customers") }),
                 listOf("Discontinued", "Stopped customers and frozen balances", "off", { vm.filter = "off"; vm.goTab("customers") }),
-                listOf(if (me.can("staff_cash")) "Staff cash" else "My cash", "Collected and handed over", "users", { vm.open("cash") })))
+                item(!me.onuOnly, if (me.can("staff_cash")) "Staff cash" else "My cash", "Collected and handed over", "users") { vm.open("cash") }))
             H2("Network and staff")
-            g(listOf(if (me.onuSee) listOf("ONUs", "Signal, distance and port of every ONU", "onu", { vm.open("onus") }) else null,
-                if (me.can("users")) listOf("Staff and access", "Add staff, or give ONU signal only", "user", { vm.open("staff") }) else null,
+            g(listOf(item(me.onuSee, "ONUs", "Signal, distance and port of every ONU", "onu") { vm.open("onus") },
+                item(me.can("users"), "Staff and access", "Full or partial access for every location", "user") { vm.open("staff") },
                 listOf("Sign in", "", "globe", { vm.open("portal") })))
             H2("App")
             g(listOf(listOf("Notifications", "Outages, suspended customers, payments", "bell", { vm.open("alerts") }), listOf("Settings", "Theme, fingerprint, alerts, password", "gear", { vm.open("settings") }), listOf("App update", if (Updater.waiting) "Version ${Updater.next?.name} is available" else "Version ${BuildConfig.VERSION_NAME}", "down", { vm.open("update") })))
@@ -91,23 +92,23 @@ private fun monthName(m: String) = runCatching { java.time.YearMonth.parse(m).fo
     LaunchedEffect(n) { try { l = vm.ask("users").list("users"); err = "" } catch (e: ApiError) { err = e.message ?: "" } }
     Column { Bar("Staff accounts", l?.let { plural(it.size, "account") } ?: "", { vm.back() }) { IcoBtn("plus", "Add staff member", hero = true) { vm.open("staffedit") } }
         Page(pull = { n++ }) { Err(err); val x = l; if (x == null) { if (err.isEmpty()) Loading(); return@Page }
-            Card { x.forEachIndexed { i, u -> if (i > 0) Line(); val m = Me(u); Item(m.name, if ("all" in m.locations) "All locations" else if (m.onuOnly) (if (m.onuAll) "ONUs of all locations" else "ONUs of " + m.locations.joinToString(", ")) else m.locations.joinToString(", ") + if (m.onuAll) ". ONUs of all locations" else "", subMax = 3, ppp = m.username, text = initials(m.name), arrow = !m.top, onClick = if (m.top || (m.role == "admin" && vm.me?.top != true)) null else ({ vm.open("staffedit", u.toString()) })) { Tag(m.roleName, if (m.top) 0 else if (m.admin) 2 else 4) } } } } }
+            Card { x.forEachIndexed { i, u -> if (i > 0) Line(); val m = Me(u); Item(m.name, if ("all" in m.locations) "All locations" else if (m.onuOnly) (if (m.onuAll) "ONUs of all locations" else "ONUs of " + m.locations.joinToString(", ")) else listOf(m.locations.joinToString(", "), if (m.part.isNullOrEmpty()) "" else "Partial: " + m.part.joinToString(", "), if (m.onuAll) "ONUs of all locations" else "").filter { it.isNotEmpty() }.joinToString(". "), subMax = 4, ppp = m.username, text = initials(m.name), arrow = !m.top, onClick = if (m.top || (m.role == "admin" && vm.me?.top != true)) null else ({ vm.open("staffedit", u.toString()) })) { Tag(m.roleName, if (m.top) 0 else if (m.admin) 2 else 4) } } } } }
 }
 @Composable fun StaffEdit(vm: Vm, arg: String) {
     val old = remember { if (arg.isEmpty()) null else JSONObject(arg) }; val o = old?.let { Me(it) }
     var name by rememberSaveable { mutableStateOf(o?.name ?: "") }; var user by rememberSaveable { mutableStateOf(o?.username ?: "") }; var pass by rememberSaveable { mutableStateOf("") }; var role by rememberSaveable { mutableStateOf(if (o?.role == "admin") "admin" else if (o?.onuOnly == true) "onu" else "standard") }
     val knows = vm.permList.any { it.first == "onu_view" }; LaunchedEffect(Unit) { vm.loadMe() }                                         // the billing files on the server know the ONU access
     var see by rememberSaveable { mutableStateOf(if (o == null) "none" else if (o.can("onu_all")) "all" else if (o.can("devices") || o.can("onu_view")) "own" else "none") }
-    val locs = remember { mutableStateListOf<String>().apply { addAll(o?.locations?.filter { it != "all" } ?: emptyList()) } }
+    val lv = remember { mutableStateMapOf<String, String>().apply { o?.part?.forEach { put(it, "part") }; o?.locations?.forEach { if (it != "all") put(it, "full") } } }; val locs = { k: String -> vm.allLocs.filter { lv[it] == k } }
     val pv = remember { mutableStateMapOf<String, Boolean>().apply { vm.permList.forEach { (k, _) -> put(k, o?.can(k) ?: (k in listOf("pay", "see_amounts", "collections"))) } } }
     var busy by remember { mutableStateOf(false) }; var err by remember { mutableStateOf("") }; var del by remember { mutableStateOf(false) }
     Column { Bar(if (o == null) "Add staff member" else "Edit staff member", o?.username ?: "", { vm.back() })
         val send = {
             val p = JSONObject(pv.toMap()); val every = role == "admin" || role == "onu" && see == "all"
-            if (knows) { if (role == "onu") vm.permList.forEach { (k, _) -> p.put(k, false) }; if (role == "onu") p.put("onu_view", true).put("onu_all", see == "all") else if (role == "standard") p.put("onu_view", see != "none").put("onu_all", see == "all") }
-            JSONObject().put("username", user).put("name", name).put("password", pass).put("role", if (role == "admin") "admin" else "standard").put("onu_only", role == "onu").put("locations", org.json.JSONArray(if (role == "admin") listOf("all") else if (every) vm.allLocs else locs.toList())).put("perms", p)
+            if (knows) { if (role == "onu") vm.permList.forEach { (k, _) -> p.put(k, false) }; if (role == "onu") p.put("onu_view", true).put("onu_all", see == "all") else vm.permList.forEach { (k, _) -> if (!p.has(k)) p.put(k, o?.can(k) == true) } }
+            JSONObject().put("username", user).put("name", name).put("password", pass).put("role", if (role == "admin") "admin" else "standard").put("onu_only", role == "onu").put("locations", org.json.JSONArray(if (role == "admin") listOf("all") else if (every) vm.allLocs else if (role == "onu") vm.allLocs.filter { (lv[it] ?: "none") != "none" } else locs("full"))).put("part", org.json.JSONArray(if (role == "standard") locs("part") else emptyList<String>())).put("perms", p)
         }
-        Page(bottom = { Btn("Save", busy = busy) { if (role == "onu" && !knows) { busy = true; err = ""; vm.loadMe { busy = false; err = if (vm.permList.any { it.first == "onu_view" }) "Please press Save once more." else "The server still has the old billing files. Upload api.php, lib_onu.php and lib_push.php, then try again." } } else { busy = true; err = ""; vm.act("user_save", send(), fail = { busy = false; err = it }) { vm.back() } } } }) {
+        Page(bottom = { Btn("Save", busy = busy) { if (role == "onu" && !knows || role == "standard" && vm.me?.part == null && locs("part").isNotEmpty()) { busy = true; err = ""; vm.loadMe { busy = false; err = if (vm.permList.any { it.first == "onu_view" } && vm.me?.part != null) "Please press Save once more." else "The server still has the old billing files. Upload api.php, lib_onu.php and lib_push.php, then try again." } } else { busy = true; err = ""; vm.act("user_save", send(), fail = { busy = false; err = it }) { vm.back() } } } }) {
             Err(err); Field("Full name", name) { name = it }
             if (o == null) Field("Username", user, note = "3 to 40 letters, numbers, dot, dash or underscore", kb = KeyboardType.Ascii) { user = it.lowercase().filter { c -> c.isLetterOrDigit() || c in "._-" } }
             Field(if (o == null) "Password" else "New password", pass, hint = if (o == null) "" else "Leave empty to keep", kb = KeyboardType.Password, last = true) { pass = it }
@@ -118,10 +119,11 @@ private fun monthName(m: String) = runCatching { java.time.YearMonth.parse(m).fo
                     Spacer(Modifier.height(8.dp)); T("Hidden", size = 14, w = 800); row("Payments, bills and all amounts", false); row("Phone numbers, packages and passwords", false); row("Open ONU, renew, block and other changes", false) }
                 H2("ONUs of"); Seg(listOf("all" to "All locations", "own" to "Chosen locations"), see) { see = it }
             }
-            if (role == "standard" || role == "onu" && see != "all") { H2("Locations"); Card { vm.allLocs.forEachIndexed { i, l -> if (i > 0) Line(); Toggle(l, "", l in locs) { on -> if (on) locs.add(l) else locs.remove(l) } } } }
-            if (role == "standard" && knows) { H2("ONU signal"); Seg(listOf("none" to "None", "own" to "Own locations", "all" to "All locations"), see) { see = it; if (it == "none") pv["devices"] = false }
-                Sub(when (see) { "all" -> "Sees the signal of every ONU, also outside the locations above. Customers and bills stay limited to those locations."; "own" -> "Sees the ONUs of the customers in the locations above."; else -> "Does not see the ONU list." }) }
-            if (role != "onu") { H2("What they can do"); Card { vm.permList.filter { !it.first.startsWith("onu_") }.forEachIndexed { i, (k, t) -> if (i > 0) Line(); val can = vm.me?.can(k) == true; Toggle(t, if (can) "" else "You do not have this access yourself", pv[k] == true && can, can) { pv[k] = it; if (it && k == "devices" && see == "none") see = "own" } } } }
+            if (role == "onu" && see != "all") { H2("Locations"); Card { vm.allLocs.forEachIndexed { i, l -> if (i > 0) Line(); Toggle(l, "", (lv[l] ?: "none") != "none") { on -> lv[l] = if (on) "part" else "none" } } } }
+            if (role == "standard") { H2("Locations")
+                Card(pad = PaddingValues(16.dp, 13.dp)) { T("Full", size = 14, w = 800); Sub("Everything, with bills and payments, as far as the switches below allow it."); Spacer(Modifier.height(8.dp)); T("Partial", size = 14, w = 800); Sub("Customer, phone, package, expiry, data usage, ONU signal and Open ONU. Bills, payments and changes show \"No access\"."); Spacer(Modifier.height(8.dp)); T("None", size = 14, w = 800); Sub("The location does not show at all.") }
+                Card { vm.allLocs.forEachIndexed { i, l -> if (i > 0) Line(); Column(Modifier.padding(16.dp, 12.dp), Arrangement.spacedBy(8.dp)) { T(l, w = 700); Seg(listOf("full" to "Full", "part" to "Partial", "none" to "None"), lv[l] ?: "none") { lv[l] = it } } } } }
+            if (role != "onu") { H2(if (role == "standard") "In Full locations they can" else "What they can do"); Card { vm.permList.forEachIndexed { i, (k, t) -> if (i > 0) Line(); val can = vm.me?.can(k) == true; Toggle(t, if (can) "" else "You do not have this access yourself", (pv[k] ?: (o?.can(k) == true)) && can, can) { pv[k] = it } } } }
             if (o != null) Btn("Delete account", icon = "x", tone = 4) { del = true }
         } }
     if (del && o != null) Ask(vm, "Delete ${o.name}?", "They can no longer sign in. Payments they recorded stay in the ledger.", "Delete", 3, { del = false }, "", "user_delete") { JSONObject().put("username", o.username) }.also { }

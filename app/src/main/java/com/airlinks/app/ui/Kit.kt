@@ -246,6 +246,9 @@ private val LocalDensity get() = androidx.compose.ui.platform.LocalDensity
     Ic(icon, tint = toneFg(tone)); T(s, Modifier.weight(1f), 14, 600, toneFg(tone)); if (action.isNotEmpty()) T(action, size = 14, w = 800, color = toneFg(tone))
 }
 @Composable fun Err(s: String) { if (s.isNotEmpty()) Notice(s, 3) }
+/** What stands in place of something this person may not see */
+@Composable fun Shut(m: Modifier = Modifier) = Row(m.clip(CircleShape).background(pal.sink).padding(horizontal = 10.dp, vertical = 4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Ic("lock", tint = pal.mut, size = 14.dp); T("No access", size = 12, w = 700, color = pal.mut, max = 1) }
+@Composable fun NoAccess(s: String = "Ask the Administrator if you need this.") = Card { Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 30.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) { Badge(icon = "lock", tone = 4, size = 50.dp); T("No access", size = 16, w = 800); Sub(s, align = TextAlign.Center) } }
 @Composable fun Empty(t: String, s: String) = Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 36.dp), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) { T(t, size = 16, w = 800, align = TextAlign.Center); Sub(s, align = TextAlign.Center) }
 /** Two columns, or one when the text is set very large */
 @Composable fun Facts(l: List<Pair<String, String>>) = FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), maxItemsInEachRow = if (LocalDensity.current.fontScale > 1.4f) 1 else 2, horizontalArrangement = Arrangement.spacedBy(14.dp)) {

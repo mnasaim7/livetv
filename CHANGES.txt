@@ -1,1 +1,4 @@
-A change of access now works at once, without logging out
+Full, partial or no access for every location of a staff member
+Every page looks the same for all staff; closed parts say No access
+A change of access works at once, without logging out
+Editing a payment keeps the amount you type

@@ -36,7 +36,7 @@ import androidx.compose.ui.geometry.Offset
 val FILTERS = listOf("all" to "All", "unpaid" to "Unpaid", "due" to "Due soon", "two" to "2+ bills", "offline" to "Offline", "suspended" to "Suspended", "online" to "Online", "paid" to "Paid", "blocked" to "Blocked", "off" to "Discontinued")
 fun applies(k: String, c: Customer) = when (k) {
     "off" -> c.off
-    else -> !c.off && when (k) { "unpaid" -> c.owes; "paid" -> !c.owes; "due" -> c.owes && (c.daysLeft ?: 99) <= 3; "two" -> c.months >= 2; "offline" -> c.online == false; "online" -> c.online == true; "suspended" -> c.suspended; "blocked" -> c.blocked; else -> true }
+    else -> !c.off && when (k) { "unpaid" -> c.owes; "paid" -> !c.owes && !c.part; "due" -> c.owes && (c.daysLeft ?: 99) <= 3; "two" -> c.months >= 2; "offline" -> c.online == false; "online" -> c.online == true; "suspended" -> c.suspended; "blocked" -> c.blocked; else -> true }
 }
 fun chosen(vm: Vm): List<Customer> {
     val l = (vm.dash?.rows ?: emptyList()).filter { applies(vm.filter, it) && (vm.place.isEmpty() || it.loc == vm.place) && it.matches(vm.query) }
@@ -44,11 +44,11 @@ fun chosen(vm: Vm): List<Customer> {
     if (vm.sort == "name") return l.sortedBy { it.name.lowercase() }
     return when (vm.filter) { "due" -> l.sortedBy { it.due }; "off" -> l.sortedByDescending { it.discAt }; "all", "online", "offline" -> if (vm.query.isNotEmpty() || vm.sort == "name") l.sortedBy { it.name.lowercase() } else l.sortedWith(compareByDescending<Customer> { it.total }.thenBy { it.name.lowercase() }); else -> l.sortedByDescending { it.total } }
 }
-fun stateTag(c: Customer): Pair<String, Int> = when { c.off -> "Discontinued" to 4; c.blocked -> "Blocked" to 3; c.suspended -> "Suspended" to 2; c.months >= 2 -> "${c.months} bills" to 3; c.owes -> (if (c.status == "partial") "Partly paid" else "Unpaid") to 3; else -> "Paid" to 1 }
-fun dueText(c: Customer): String { val d = c.daysLeft ?: return c.pack; return (if (d < 0) "expired " else "due ") + dShort(c.due) }
+fun stateTag(c: Customer): Pair<String, Int> = when { c.off -> "Discontinued" to 4; c.blocked -> "Blocked" to 3; c.suspended -> "Suspended" to 2; c.part -> "No access" to 4; c.months >= 2 -> "${c.months} bills" to 3; c.owes -> (if (c.status == "partial") "Partly paid" else "Unpaid") to 3; else -> "Paid" to 1 }
+fun dueText(c: Customer): String { val d = c.daysLeft ?: return if (c.part) "" else c.pack; return (if (d < 0) "expired " else "due ") + dShort(c.due) }
 
 @Composable fun CustomerRow(c: Customer, on: () -> Unit) { val (t, tone) = stateTag(c)
-    Item(c.name, if (c.suspended && (c.daysLeft ?: 0) < 0) dueText(c).replaceFirstChar { it.uppercase() } else listOf(c.pack, dueText(c)).filter { it.isNotEmpty() }.joinToString(", "), ppp = c.ppp, stop = !c.off && (c.suspended || c.blocked), text = initials(c.name), tone = if (tone == 4) 4 else if (c.owes && c.months >= 2) 3 else if (c.owes || c.suspended) 2 else 1, dot = if (c.off) null else c.online, onClick = on, subMax = if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.2f) 2 else 1) { T(rs(if (c.off) c.frozen else c.total), w = 800, max = 1); Tag(t, tone) } }
+    Item(c.name, if (c.suspended && (c.daysLeft ?: 0) < 0) dueText(c).replaceFirstChar { it.uppercase() } else listOf(c.pack, dueText(c)).filter { it.isNotEmpty() }.joinToString(", ").ifEmpty { c.loc }, ppp = c.ppp, stop = !c.off && (c.suspended || c.blocked), text = initials(c.name), tone = if (c.part && !c.off && !c.suspended && !c.blocked) 0 else if (tone == 4) 4 else if (c.owes && c.months >= 2) 3 else if (c.owes || c.suspended) 2 else 1, dot = if (c.off) null else c.online, onClick = on, subMax = if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.2f) 2 else 1) { if (c.part) { Shut(); if (t != "No access") Tag(t, tone) } else { T(rs(if (c.off) c.frozen else c.total), w = 800, max = 1); Tag(t, tone) } } }
 
 @Composable fun Customers(vm: Vm) {
     val d = vm.dash; val me = vm.me ?: return; val rows = remember(d, vm.filter, vm.query, vm.place, vm.rev, vm.sort) { chosen(vm) }; var places by remember { mutableStateOf(false) }
@@ -59,7 +59,7 @@ fun dueText(c: Customer): String { val d = c.daysLeft ?: return c.pack; return (
         val wide = androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenWidthDp / it.fontScale >= 372 }
         Bar("Customers", d?.let { "${it.active.size} active, ${it.online} online" } ?: "") {
             IcoBtn("pin", "Location", dot = vm.place.isNotEmpty()) { places = true }
-            if (me.can("add_customer")) { if (!wide) IcoBtn("plus", "Add customer", hero = true) { vm.open("new") } else { val b = RoundedCornerShape(14.dp); Row(Modifier.clip(b).background(pal.brand).clickable(role = Role.Button) { vm.open("new") }.heightIn(min = 46.dp).padding(horizontal = 13.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) { Ic("plus", tint = Color.White, size = 20.dp); T("Add customer", size = 14, w = 700, color = Color.White, max = 1) } } }
+            run { if (!wide) IcoBtn("plus", "Add customer", hero = true) { vm.open("new") } else { val b = RoundedCornerShape(14.dp); Row(Modifier.clip(b).background(pal.brand).clickable(role = Role.Button) { vm.open("new") }.heightIn(min = 46.dp).padding(horizontal = 13.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) { Ic("plus", tint = Color.White, size = 20.dp); T("Add customer", size = 14, w = 700, color = Color.White, max = 1) } } }
         }
         Column(Modifier.widthIn(max = 760.dp).fillMaxWidth().align(Alignment.CenterHorizontally)) {
             Box(Modifier.padding(horizontal = 20.dp)) { Search(vm.query, "Name, PPP, phone, MAC", foc, { IconButton({ sorts = true }) { Ic("sort", tint = if (vm.sort == "due") pal.mut else pal.btx, desc = "Change the order") } }) { vm.query = it } }
@@ -82,7 +82,7 @@ fun dueText(c: Customer): String { val d = c.daysLeft ?: return c.pack; return (
 /** Choose who pays or who is renewed */
 @Composable fun PickCustomer(vm: Vm, title: String, next: String) {
     var q by rememberSaveable { mutableStateOf("") }; val d = vm.dash
-    val rows = remember(d, q) { (d?.active ?: emptyList()).filter { it.matches(q) }.sortedWith(if (q.isEmpty()) compareByDescending<Customer> { it.owes }.thenBy { it.due } else compareBy { it.name.lowercase() }).take(80) }
+    val rows = remember(d, q) { (d?.active ?: emptyList()).filter { !it.part && it.matches(q) }.sortedWith(if (q.isEmpty()) compareByDescending<Customer> { it.owes }.thenBy { it.due } else compareBy { it.name.lowercase() }).take(80) }
     Column { Bar(title, "Choose the customer", { vm.back() })
         Column(Modifier.widthIn(max = 640.dp).align(Alignment.CenterHorizontally)) {
             Box(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 14.dp)) { Search(q) { q = it } }
@@ -113,7 +113,7 @@ fun reminder(c: Customer) = buildString {
     Column {
         Bar("Customer profile", onBack = { vm.back() }) { if (c != null) IcoBtn("dots", "More options") { menu = true } }
         if (c == null) { Page { if (vm.loading) Loading() else Card { Empty("Customer not found", "Refresh the list and try again.") } }; return@Column }
-        Page(pull = { vm.refresh(false); vm.loadDetail(ppp) }, busy = d.busy && d.ledger != null, bottom = if (c.off) { if (me.can("discontinue")) ({ Btn("Reactivate connection", icon = "renew") { dlg = "reactivate" } }) else null } else if (me.can("pay")) ({ Btn("Collect payment", icon = "cash", tone = 1) { vm.open("collect", c.ppp) } }) else null) {
+        Page(pull = { vm.refresh(false); vm.loadDetail(ppp) }, busy = d.busy && d.ledger != null, bottom = if (c.off) ({ Btn("Reactivate connection", icon = "renew") { if (me.can("discontinue") && !c.part) dlg = "reactivate" else vm.deny() } }) else ({ Btn("Collect payment", icon = "cash", tone = 1) { vm.open("collect", c.ppp) } }) else null) {
             Row(horizontalArrangement = Arrangement.spacedBy(15.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(72.dp).clip(RoundedCornerShape(20.dp)).background(Teal), Alignment.Center) { T(initials(c.name), size = 25, w = 800, color = Color.White) }
                 Column(Modifier.weight(1f)) { T(c.name, size = 21, w = 800)
@@ -124,15 +124,17 @@ fun reminder(c: Customer) = buildString {
                         if (c.off) Tag("Discontinued", 4) else if (c.blocked) Tag("Blocked", 3) else if (c.suspended) Tag("Suspended", 2)
                     } }
             }
+            val shut = c.part; val solo = me.onuOnly
             val ip = d.net?.optJSONObject("info")?.str("ip") ?: ""
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Act("phone", "Call", 0, Modifier.weight(1f)) { if (c.phone.isEmpty()) vm.say("No phone number is saved.", true) else dial(x, c.phone) }
-                Act("whatsapp", "WhatsApp", 1, Modifier.weight(1f)) { if (waNumber(c.phone).isEmpty()) vm.say("No phone number is saved.", true) else dlg = "wa" }
-                if (!c.off && me.can("renew")) Act("renew", "Renew", 0, Modifier.weight(1f)) { vm.open("renew", c.ppp) }
-                if (me.can("devices")) Act("onu", "Open ONU", 5, Modifier.weight(1f)) { if (ip.isEmpty()) vm.say(if (d.busy) "Still loading the IP address. Try again in a moment." else "No IP address: the customer is not connected.", true) else vm.go(Scr("device", ip, c.name)) }
+                Act("phone", "Call", 0, Modifier.weight(1f)) { if (solo) vm.deny() else if (c.phone.isEmpty()) vm.say("No phone number is saved.", true) else dial(x, c.phone) }
+                Act("whatsapp", "WhatsApp", 1, Modifier.weight(1f)) { if (solo) vm.deny() else if (waNumber(c.phone).isEmpty()) vm.say("No phone number is saved.", true) else if (shut) whatsapp(x, c.phone, "") else dlg = "wa" }
+                if (!c.off) Act("renew", "Renew", 0, Modifier.weight(1f)) { vm.open("renew", c.ppp) }
+                Act("onu", "Open ONU", 5, Modifier.weight(1f)) { if (solo || !me.can("devices") && !shut) vm.deny() else if (ip.isEmpty()) vm.say(if (d.busy) "Still loading the IP address. Try again in a moment." else "No IP address: the customer is not connected.", true) else vm.go(Scr("device", ip, c.name)) }
             }
             Err(d.error)
-            if (c.off) Card(pad = PaddingValues(18.dp, 14.dp)) { Sub("Discontinued ${at(c.discAt)} by ${c.discBy}"); T(rs(c.frozen), size = 26, w = 800); Sub("Frozen balance. ${c.discWhy}") }
+            if (shut) Card(pad = PaddingValues(18.dp, 15.dp)) { Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Sub("Total due"); T("Bills and payments", w = 700) }; Shut() } }
+            else if (c.off) Card(pad = PaddingValues(18.dp, 14.dp)) { Sub("Discontinued ${at(c.discAt)} by ${c.discBy}"); T(rs(c.frozen), size = 26, w = 800); Sub("Frozen balance. ${c.discWhy}") }
             else Card(pad = PaddingValues(18.dp, 14.dp)) { Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) { Sub("Total due"); T(rs(c.total), size = 28, w = 800, color = if (c.owes) pal.bad else pal.ok, max = 1) }
                 Column(horizontalAlignment = Alignment.End) { Sub("${dShort(c.from)} to ${dShort(c.to)}"); T(if (!c.owes) "All clear" else plural(maxOf(1, c.months), "bill") + " unpaid", w = 700); if (c.advance > 0) Sub("Advance ${rs(c.advance)}", color = pal.ok) }
@@ -148,18 +150,18 @@ fun reminder(c: Customer) = buildString {
             val i = d.net?.optJSONObject("info"); val q = i?.optJSONObject("q")
             Card { Facts(buildList {
                 add("PPPoE name" to c.ppp); add("Location" to c.loc)
-                add("Package" to listOf(i?.str("plan")?.ifEmpty { c.pack } ?: c.pack, rs(c.price)).joinToString(", ")); add((if ((c.daysLeft ?: 0) < 0) "Expired" else "Expires") to dLong(c.due))
-                add("Data this period" to (q?.let { bytes(it.num("month_total")) } ?: c.useMonth)); add("Data today" to (q?.let { bytes(it.num("day_total")) } ?: c.useDay))
-                add("Phone" to c.phone); add("Customer since" to dLong(c.created))
+                add("Package" to listOf(i?.str("plan")?.ifEmpty { c.pack } ?: c.pack, if (shut) "" else rs(c.price)).filter { it.isNotEmpty() }.joinToString(", ").ifEmpty { "No access" }); add((if ((c.daysLeft ?: 0) < 0) "Expired" else "Expires") to dLong(c.due))
+                add("Data this period" to (if (solo) "No access" else q?.let { bytes(it.num("month_total")) } ?: c.useMonth)); add("Data today" to (if (solo) "No access" else q?.let { bytes(it.num("day_total")) } ?: c.useDay))
+                add("Phone" to if (solo) "No access" else c.phone); add("Customer since" to dLong(c.created))
                 add("IP address" to ip.ifEmpty { if (d.busy) "…" else "—" }); add("Router MAC" to (i?.str("mac")?.ifEmpty { c.mac } ?: c.mac))
                 add("ONU" to (o?.let { "PON ${it.pon} / ${it.no}" + (it.dist?.let { m -> ", ${nf(m)} m" } ?: "") } ?: if (d.busy) "…" else "Not linked"))
                 if (i != null) { if (i.optBoolean("online") && i.str("uptime").isNotEmpty()) add("Connected for" to i.str("uptime")); add("Last disconnected" to at(i.str("disconnected_at"))) }
             }) }
-            UsageCard(vm, c, d.net, d.busy)
-            if (!c.off && c.hasSms) Card { var sms by remember(c) { mutableStateOf(c.billSms) }
+            if (solo) { H2("Data usage"); NoAccess() } else UsageCard(vm, c, d.net, d.busy)
+            if (!c.off && c.hasSms && !shut) Card { var sms by remember(c) { mutableStateOf(c.billSms) }
                 Toggle("Monthly bill SMS", if (sms) "Sent 5 days before the due date and on expiry" else "Off: no reminder and no expiry message", sms, me.can("edit_customer")) { n -> sms = n; vm.act("bill_sms", JSONObject().put("ppp", c.ppp).put("on", n), fail = { sms = !n; vm.say(it, true) }) } }
 
-            if (!c.off && vm.pushOn) Card { var f by remember(c.ppp, vm.follow) { mutableStateOf(c.ppp.lowercase() in vm.follow) }
+            if (!c.off && vm.pushOn && !solo) Card { var f by remember(c.ppp, vm.follow) { mutableStateOf(c.ppp.lowercase() in vm.follow) }
                 Toggle("Tell me when online or offline", if (f) "This phone hears about it within seconds" else "Off", f, true) { n -> f = n; vm.setFollow(c.ppp, n) { f = !n } } }
 
             val L = d.ledger
@@ -175,19 +177,20 @@ fun reminder(c: Customer) = buildString {
                 val log = L.list("log"); if (log.isNotEmpty()) { H2("History"); var allL by rememberSaveable { mutableStateOf(false) }
                     Card { (if (allL) log else log.take(3)).forEachIndexed { k, l -> if (k > 0) Line(); Item(logName(l.str("action")), listOf(at(l.str("created_at")), l.str("done_by"), l.str("note").replace("Zima", "network")).filter { it.isNotEmpty() }.joinToString(", "), subMax = 4) }
                         if (log.size > 3) { Line(); Box(Modifier.fillMaxWidth().clickable { allL = !allL }.padding(15.dp), Alignment.Center) { T(if (allL) "Show less" else "Show all ${log.size}", w = 700, color = pal.btx) } } } }
-            } else if (d.busy) Loading("Loading bills and payments")
+            } else if (shut) { H2("Payments"); NoAccess("Bills and payments of this location are closed for you.") } else if (d.busy) Loading("Loading bills and payments")
         }
     }
     if (c == null) return
     if (menu) Sheet(c.name, { menu = false }, c.ppp) { Card {
-        var n = 0; val add: @Composable (Boolean, String, String, String, Int, () -> Unit) -> Unit = { ok, ic, t, s, tone, f -> if (ok) { if (n++ > 0) Line(); Item(t, s, ic, tone = tone, onClick = { menu = false; f() }, titleColor = if (tone == 3) pal.bad else Color.Unspecified) } }
-        add(me.can("edit_customer") && !c.off, "edit", "Edit customer", "Name, phone, PPP, password, package", 0) { vm.open("edit", c.ppp) }
-        add(!c.off, "note", "Follow-up note", "Write a note or a promised date", 0) { dlg = "note" }
-        add(me.can("reset_mac") && !c.off, "undo", "Reset MAC", "Let a new router connect", 0) { dlg = "mac" }
-        add(me.can("renew_reverse") && !c.off, "undo", "Undo last renewal", "Put the old expiry date back", 0) { dlg = "undo" }
-        add(me.top && !c.off, "bill", "Opening balance", d.ledger?.optJSONObject("account")?.num("opening_balance")?.takeIf { it > 0 }?.let { rs(it) } ?: "Old unpaid amount", 0) { dlg = "opening" }
-        add(me.can("block") && !c.off, "off", if (c.blocked) "Unblock connection" else "Block connection", if (c.blocked) "Internet starts again" else "Internet stops, billing continues", if (c.blocked) 1 else 3) { dlg = "block" }
-        add(me.can("discontinue") && !c.off, "x", "Discontinue customer", "Billing stops and the balance is frozen", 3) { dlg = "disc" }
+        var n = 0; val add: @Composable (Boolean, Boolean, String, String, String, Int, () -> Unit) -> Unit = { ok, may, ic, t, s, tone, f -> if (ok) { if (n++ > 0) Line(); Item(t, if (may) s else "No access", ic, tone = if (may) tone else 4, onClick = { menu = false; if (may) f() else vm.deny() }, titleColor = if (tone == 3 && may) pal.bad else Color.Unspecified) } }
+        val on = !c.off; val full = !c.part && !me.onuOnly
+        add(on, full && me.can("edit_customer"), "edit", "Edit customer", "Name, phone, PPP, password, package", 0) { vm.open("edit", c.ppp) }
+        add(on, full, "note", "Follow-up note", "Write a note or a promised date", 0) { dlg = "note" }
+        add(on, full && me.can("reset_mac"), "undo", "Reset MAC", "Let a new router connect", 0) { dlg = "mac" }
+        add(on, full && me.can("renew_reverse"), "undo", "Undo last renewal", "Put the old expiry date back", 0) { dlg = "undo" }
+        add(me.top && on, true, "bill", "Opening balance", d.ledger?.optJSONObject("account")?.num("opening_balance")?.takeIf { it > 0 }?.let { rs(it) } ?: "Old unpaid amount", 0) { dlg = "opening" }
+        add(on, full && me.can("block"), "off", if (c.blocked) "Unblock connection" else "Block connection", if (c.blocked) "Internet starts again" else "Internet stops, billing continues", if (c.blocked) 1 else 3) { dlg = "block" }
+        add(on, full && me.can("discontinue"), "x", "Discontinue customer", "Billing stops and the balance is frozen", 3) { dlg = "disc" }
     } }
     val body = { JSONObject().put("ppp", c.ppp) }; val close = { dlg = "" }
     when (dlg) {
@@ -211,7 +214,7 @@ fun reminder(c: Customer) = buildString {
         Sub("${at(t.str("date"))}, ${t.str("submitted_by")}. To cancel a payment, set the amount to 0.")
         val num: (String) -> String = { s -> s.filter { it.isDigit() } }
         Field("Amount received", a, kb = KeyboardType.Number, prefix = "Rs ") { a = num(it) }; Field("Discount", ds, kb = KeyboardType.Number, prefix = "Rs ") { ds = num(it) }; Field("Extra charge", ex, kb = KeyboardType.Number, prefix = "Rs ") { ex = num(it) }; Field("Remarks", cm, last = true) { cm = it }
-        f("edit_payment") { JSONObject().put("id", t.optInt("id")).put("ppp", c.ppp).put("paid", a.toDoubleOrNull() ?: 0.0).put("discount", ds.toDoubleOrNull() ?: 0.0).put("outstanding", ex.toDoubleOrNull() ?: 0.0).put("comment", cm) }
+        f("edit_payment") { JSONObject().put("id", t.optInt("id")).put("ppp", c.ppp).put("paid_amount", a.toDoubleOrNull() ?: 0.0).put("discount", ds.toDoubleOrNull() ?: 0.0).put("outstanding", ex.toDoubleOrNull() ?: 0.0).put("comment", cm) }
     } }
 }
 private fun logName(a: String) = when (a) { "discontinued" -> "Discontinued"; "reactivated" -> "Reactivated"; "followup" -> "Follow-up note"; "renewed", "zima_renew" -> "Connection renewed"; "renew_reversed" -> "Renewal undone"; "blocked" -> "Connection blocked"; "unblocked" -> "Connection unblocked"; "mac_reset" -> "MAC address reset"; "created" -> "Connection created"; "edited" -> "Details edited"; "bill_sms_on" -> "Monthly bill SMS switched on"; "bill_sms_off" -> "Monthly bill SMS switched off"; else -> "Opening balance changed" }

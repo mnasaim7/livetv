@@ -79,11 +79,16 @@ if 'Save once more' not in ui(): bad.append('new billing files are not noticed w
 go('home', 'dark', 2); go('staffedit', 'dark', 4); tap('ONU signal only', 1.5); shot('k_staff_onu'); fill(0, 'Bilal'); fill(1, 'bilal'); fill(2, 'pass12'); sh('input keyevent 111'); time.sleep(1); tap('Save', 3); us = [p[1] for p in get('/posts') if p[0] == 'user_save']; print('STAFF', us)
 if not us or us[-1].get('onu_only') is not True or [k for k, v in us[-1]['perms'].items() if v] != ['onu_view', 'onu_all'] or len(us[-1]['locations']) != 6: bad.append('ONU-only account saved wrong')
 go('staff', 'dark', 3); tap('Ali', 3); shot('k_ali')
-for _ in range(5):
-    if (find('None') or (0, 9999))[1] < 1700: break
-    sh('input swipe 540 1600 540 1000 400'); time.sleep(1)
-shot('k_ali2'); tap('Own locations', 1); tap('Save', 3); us = [p[1] for p in get('/posts') if p[0] == 'user_save']
-if us[-1]['username'] != 'ali' or us[-1]['perms'].get('onu_all') or not us[-1]['perms'].get('onu_view') or us[-1].get('onu_only') or us[-1]['locations'] != ['Noul Hithar', 'Jora Basti']: bad.append('ONU access of Ali saved wrong: %s' % us[-1])
+sh('input swipe 540 1700 540 600 500'); time.sleep(1); shot('k_ali2')
+def pick(loc, opt):                                  # the row of buttons under a location
+    for _ in range(8):
+        p = find(loc)
+        if p and 500 < p[1] < 1500: break
+        sh('input swipe 540 1400 540 %d 400' % (1000 if not p or p[1] >= 1500 else 1800)); time.sleep(1)
+    p = find(loc); y = p[1]; q = [c for c in cells(opt) if c[1] > y]; q = min(q, key=lambda c: c[1]); sh('input tap %d %d' % q); time.sleep(.7)
+cells = lambda t: [((b[0] + b[2]) // 2, (b[1] + b[3]) // 2) for m in re.finditer(r'<node [^>]*text="%s"[^>]*?>' % t, ui()) for b in [list(map(int, re.findall(r'\d+', re.search(r'bounds="([^"]+)"', m[0])[1])))]]
+pick('Hari Ke Noul', 'Partial'); pick('Jora Basti', 'None'); shot('k_ali3'); tap('Save', 3); us = [p[1] for p in get('/posts') if p[0] == 'user_save']; print('ALI', us[-1])
+if us[-1]['username'] != 'ali' or us[-1]['locations'] != ['Noul Hithar'] or us[-1]['part'] != ['Hari Ke Noul'] or us[-1].get('onu_only') or not us[-1]['perms'].get('pay') or us[-1]['perms'].get('renew'): bad.append('partial access of Ali saved wrong: %s' % us[-1])
 go('onus', 'dark', 3); fill(0, 'usman'); sh('input keyevent 111'); time.sleep(1.5); shot('k_onu_search')
 x = ui()
 if 'hkn-sample-usman-20' not in x or 'Example Waqas' in x: bad.append('the ONU search shows nothing')
@@ -178,10 +183,25 @@ sh('svc wifi enable; svc data enable'); time.sleep(8)
 # an account that sees ONU signals only
 go('more', 'dark', 4); [(sh('input swipe 540 1600 540 600 300'), time.sleep(.6)) for _ in range(3)]; tap('Log out', 2); shot('o_ask'); b = [m for m in re.finditer(r'<node [^>]*text="Log out"[^>]*?>', ui())]; a = list(map(int, re.findall(r'\d+', re.search(r'bounds="([^"]+)"', b[-1][0])[1]))); sh('input tap %d %d' % ((a[0] + a[2]) // 2, (a[1] + a[3]) // 2)); time.sleep(4); shot('o_login')
 fill(0, 'line', 12); fill(1, 'test1234', 12); sh('input keyevent 111'); time.sleep(1); tap('Log in', 7); shot('o_solo')
-if not find('ONU signal'): bad.append('the ONU-only account does not open its page')
-fill(0, 'test'); sh('input keyevent 111'); time.sleep(1.5); shot('o_search'); go('home', 'dark', 2); shot('o_nohome'); go('customer|' + C, 'dark', 2); shot('o_nocustomer')
-if find('Total due') or find('Needs attention'): bad.append('the ONU-only account reaches other pages')
-go('signal|' + C, 'dark', 4); shot('o_signal'); go('settings', 'dark', 2); shot('o_settings')
+if not find('Network status'): bad.append('the ONU-only account does not see the usual home page')
+if not find('No access'): bad.append('closed amounts are not marked')
+go('customers', 'dark', 3); shot('o_customers'); go('customer|' + C, 'dark', 4); shot('o_customer'); go('collections', 'dark', 2); shot('o_closed')
+if not find('No access'): bad.append('Collections is open for the ONU-only account')
+go('onus', 'dark', 3); shot('o_onus'); go('signal|' + C, 'dark', 4); shot('o_signal'); go('settings', 'dark', 2)
+def leave(name):
+    go('more', 'dark', 4); shot(name + '_more'); [(sh('input swipe 540 1600 540 600 300'), time.sleep(.6)) for _ in range(3)]; tap('Log out', 2); sh('input tap %d %d' % cells('Log out')[-1]); time.sleep(4)
+leave('o'); fill(0, 'ali', 12); fill(1, 'test1234', 12); sh('input keyevent 111'); time.sleep(1); tap('Log in', 7); shot('p_home')
+go('customers', 'dark', 3); shot('p_customers'); go('customer|jora-test-bilal', 'dark', 5); shot('p_customer'); x = ui()
+if 'Rs ' in x or 'No access' not in x: bad.append('a partial customer shows money')
+tap('More options', 2); shot('p_menu'); sh('input keyevent 4'); time.sleep(1); tap('Collect payment', 2); shot('p_collect')
+if not find('No access'): bad.append('collecting from a partial customer is open')
+go('customer|jora-test-bilal', 'dark', 4); tap('Open ONU', 6); shot('p_onu')
+if 'Test ONU page' not in ui(): bad.append('Open ONU does not work for a partial customer')
+go('customer|jora-test-bilal', 'dark', 4)
+for n in range(3): sh('input swipe 540 1500 540 500 400'); time.sleep(1); shot('p_customer%d' % (n + 2))
+go('customer|' + next(r for r in ['noul-sample-usman']), 'dark', 5); shot('p_full')
+if 'Rs ' not in ui(): bad.append('a full customer shows no bill')
+go('network', 'dark', 3); shot('p_network'); go('collect', 'dark', 3); shot('p_pick'); go('renew', 'dark', 3); shot('p_renew')
 w = get('/asked'); print('ASKED', w)
-if set(w) - {'me', 'router', 'onus', 'onu', 'live_link', 'push_info'}: bad.append('the ONU-only account asked for %s' % w)
+if {x for x in w if x.startswith('line ')} - {'line ' + x for x in ('me', 'router', 'onus', 'onu', 'live_link', 'push_info')} or any(x.startswith('ali ledger') and 'noul-' not in x for x in w): bad.append('asked for closed data: %s' % w)
 c = sh('logcat -d -b crash'); print('CRASH LOG:', c[-6000:]); print('PROBLEMS:', bad); open('shots/result.json', 'w').write(json.dumps(dict(bad=bad, crash=c[-6000:]))); sys.exit(1 if bad or P in c else 0)

@@ -45,7 +45,6 @@ val TABS = listOf(Triple("home", "home", "Home"), Triple("customers", "users", "
             vm.starting -> { }
             vm.me == null -> { when (vm.stack.lastOrNull()?.id) { "portal" -> Web(vm, vm.stack.last()); "update" -> { BackHandler { vm.back() }; UpdateScreen(vm) }; else -> Login(vm) } }
             vm.locked -> Lock(vm, unlock)
-            vm.me?.onuOnly == true -> { val s = vm.stack.lastOrNull()?.takeIf { it.id in SOLO }; BackHandler(s != null) { vm.back() }; if (s != null) Box(Modifier.fillMaxSize().imePadding()) { Screen(vm, s) } else Onus(vm, "", solo = true) }
             else -> Shell(vm)
         }
         AnimatedVisibility(vm.starting, enter = EnterTransition.None, exit = fadeOut(tween(320))) { Opening(if (vm.me == null) "Starting" else "Loading your customers") }
@@ -83,7 +82,12 @@ private val WITH_NAV = listOf("customer", "onus", "signal", "alerts")
         }
     }
 }
-@Composable private fun Screen(vm: Vm, s: Scr) = when (s.id) {
+/** May this page be opened? The page itself is always there, so the app looks the same for everybody */
+private fun open(vm: Vm, s: Scr): Boolean { val me = vm.me ?: return false; val shut = me.onuOnly || s.arg.isNotEmpty() && vm.customer(s.arg)?.part == true
+    return when (s.id) { "collect" -> me.can("pay") && !shut; "renew" -> me.can("renew") && !shut; "edit" -> me.can("edit_customer") && !shut; "new" -> me.can("add_customer"); "collections" -> me.can("collections"); "staff", "staffedit" -> me.can("users"); "cash" -> !me.onuOnly; "onus" -> me.onuSee; "device" -> s.arg != OLT_IP || me.can("devices"); else -> true } }
+private val TITLES = mapOf("collect" to "Collect payment", "renew" to "Renew", "edit" to "Edit customer", "new" to "Add customer", "collections" to "Collections", "staff" to "Staff accounts", "staffedit" to "Staff accounts", "cash" to "Staff cash", "onus" to "ONUs", "device" to "OLT management")
+@Composable private fun Closed(vm: Vm, title: String) = Column { Bar(title, onBack = { vm.back() }); Page { NoAccess() } }
+@Composable private fun Screen(vm: Vm, s: Scr) = if (!open(vm, s)) Closed(vm, TITLES[s.id] ?: "Airlinks") else when (s.id) {
     "customer" -> Profile(vm, s.arg)
     "collect" -> if (s.arg.isEmpty()) PickCustomer(vm, "Collect payment", "collect") else Collect(vm, s.arg)
     "renew" -> if (s.arg.isEmpty()) PickCustomer(vm, "Renew", "renew") else Renew(vm, s.arg)
@@ -193,7 +197,9 @@ private val WITH_NAV = listOf("customer", "onus", "signal", "alerts")
             UpdateNote(vm); StaleNote(vm)
             if (d == null) { if (vm.error.isEmpty()) Loading("Loading your customers") else Btn("Try again", icon = "renew") { vm.refresh() }; return@Page }
             Hero(vm, d, r)
-            if (me.can("see_amounts") && me.can("collections")) Card(onClick = { vm.open("collections") }) {
+            if (!me.can("see_amounts") || !me.can("collections")) Card(onClick = { vm.open("collections") }) { Row(Modifier.height(IntrinsicSize.Min).padding(16.dp, 14.dp)) {
+                listOf("Collected today", "This month").forEachIndexed { i, t -> if (i > 0) Box(Modifier.padding(horizontal = 10.dp).width(1.dp).fillMaxHeight().background(pal.line)); Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) { Sub(t, max = 1); Shut() } }
+            } } else Card(onClick = { vm.open("collections") }) {
                 Row(Modifier.height(IntrinsicSize.Min).padding(16.dp, 12.dp)) {
                     val note: @Composable (Int?, String, String) -> Unit = { up, than, other -> if (up == null) Sub(other, max = 1) else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) { val c = if (up < 0) pal.warn else pal.ok; Ic(if (up < 0) "fall" else "trend", tint = c, size = 16.dp); Fit((if (up < 0) "−" else "+") + "${kotlin.math.abs(up)}% $than", 13, 700, c) } }
                     Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
@@ -205,7 +211,7 @@ private val WITH_NAV = listOf("customer", "onus", "signal", "alerts")
                 }
             }
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp)) {
-                val q = buildList { if (me.can("pay")) add(Triple("cash", "Collect", Color(0xFF17693F))); if (me.can("renew")) add(Triple("renew", "Renew", pal.brand)); if (me.can("add_customer")) add(Triple("plus", "Add customer", pal.brand)); if (me.onuSee) add(Triple("onu", "ONU signal", Teal)) }
+                val q = listOf(Triple("cash", "Collect", Color(0xFF17693F)), Triple("renew", "Renew", pal.brand), Triple("plus", "Add customer", pal.brand), Triple("onu", "ONU signal", Teal))
                 q.forEach { (ic, t, c) -> Tile(ic, t, c, Color.White, Modifier.weight(1f), Color.White.copy(alpha = .16f)) { when (ic) { "cash" -> vm.open("collect"); "renew" -> vm.open("renew"); "plus" -> vm.open("new"); else -> vm.open("onus") } } }
             }
             H2("Needs attention")
