@@ -1,4 +1,4 @@
-Full, partial or no access for every location of a staff member
-Every page looks the same for all staff; closed parts say No access
-A change of access works at once, without logging out
-Editing a payment keeps the amount you type
+Live map of the network: the OLT, boxes, wires and every home, with who is on and off
+A home that goes off turns its wire red, with the time since when
+A notification names the two boxes when a wire is cut, and says when it works again
+Past time: see the map as it was on any hour of the last days

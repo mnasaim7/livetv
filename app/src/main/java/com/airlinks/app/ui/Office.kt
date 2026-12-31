@@ -43,7 +43,7 @@ import androidx.biometric.BiometricManager
                 listOf("Discontinued", "Stopped customers and frozen balances", "off", { vm.filter = "off"; vm.goTab("customers") }),
                 item(!me.onuOnly, if (me.can("staff_cash")) "Staff cash" else "My cash", "Collected and handed over", "users") { vm.open("cash") }))
             H2("Network and staff")
-            g(listOf(item(me.onuSee, "ONUs", "Signal, distance and port of every ONU", "onu") { vm.open("onus") },
+            g(listOf(item(true, "Live map", "Wires, boxes and homes, on and off", "pin") { vm.open("map") }, item(me.onuSee, "ONUs", "Signal, distance and port of every ONU", "onu") { vm.open("onus") },
                 item(me.can("users"), "Staff and access", "Full or partial access for every location", "user") { vm.open("staff") },
                 listOf("Sign in", "", "globe", { vm.open("portal") })))
             H2("App")

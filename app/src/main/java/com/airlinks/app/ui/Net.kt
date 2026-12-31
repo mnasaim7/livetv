@@ -56,6 +56,7 @@ const val OLT_IP = "10.20.30.200"
                 if (on) Column(horizontalAlignment = Alignment.End) { T("${r!!.connected}", size = 19, w = 800); Sub("connected") }
             } }
             if (d != null) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { listOf(Triple("Online", d.online, "online"), Triple("Offline", d.offline, "offline"), Triple("Suspended", d.active.count { it.suspended }, "suspended")).forEach { (t, n, k) -> Card(Modifier.weight(1f), 20.dp, onClick = { vm.filter = k; vm.goTab("customers") }, pad = PaddingValues(14.dp, 12.dp)) { T("$n", size = 23, w = 800, color = when (k) { "online" -> pal.ok; "offline" -> pal.bad; else -> pal.warn }, max = 1); Fit(t, 13, 500, pal.mut, Modifier.offset(x = (-3).dp)) } } }
+            Btn("Live map", Modifier.fillMaxWidth(), "pin") { vm.open("map") }
             if (dev) {
                 cuts(vm.onus, 12).forEach { Notice("${it.count} ONUs went offline together on PON ${it.pon} at ${clock(it.at)}. Possible fiber cut or no power there.", 3, "alert", "View") { vm.open("onus", "p${it.pon}") } }
                 if (vm.onus.isNotEmpty()) Card { vm.onus.groupBy { it.pon }.toSortedMap().entries.forEachIndexed { i, (p, l) -> if (i > 0) Line(); val n = l.count { it.online }; val f = n.toFloat() / l.size; val bad = f < .75f

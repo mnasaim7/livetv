@@ -84,6 +84,9 @@ class Watch(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
                 "olt" -> if (Store.notify("cut")) say(c, 9, "network", if (d["on"] == "1") "OLT is back online" else "OLT is not answering", if (d["on"] == "1") "All ONUs are being read again." else "No ONU can be read since ${at?.let { clock(it) } ?: "now"}. Check its power and cable.", "network")
                 "cut" -> { val p = d["pon"]?.toIntOrNull() ?: return; val t = at ?: nowPk(); val k = "$p@${t.toLocalDate()} ${t.hour}"
                     if (Store.notify("cut") && Store.mark("cut$p") != k) { Store.setMark("cut$p", k); say(c, 10 + p, "network", "${d["n"]} ONUs offline on PON $p", "They went off together at ${clock(t)}. Check the line and the power there.", "network", t) } }
+                "box" -> { val a = d["a"] ?: return; val b = d["b"] ?: return; val id = 1000 + (d["link"]?.toIntOrNull() ?: 0) % 90000; val s = time(d["since"] ?: "")
+                    if (Store.notify("cut")) { if (d["on"] == "1") say(c, id, "network", "Wire works again, $a to $b", if (s != null && at != null) "It was off for ${dur(s, at)}, ${span(s, at)}." else "The homes behind it are back.", "map:", at)
+                        else say(c, id, "network", "Wire cut, $a to $b", "${d["n"]} homes went off together at ${clock(at ?: nowPk())}. Tap to see the place.", "map:${d["link"]}", at) } }
                 "sig" -> { val m = d["m"] ?: return; val rx = d["rx"]?.toDoubleOrNull() ?: return
                     val o = Store.readData("onus")?.let { runCatching { JSONObject(it).list("onus").firstOrNull { x -> x.str("mac") == m } }.getOrNull() }; val ppp = o?.str("ppp") ?: ""
                     runCatching { Store.saveData("rx", JSONObject(Store.readData("rx") ?: "{}").put(m, rx).toString()) }      // the 15-minute look must not tell it again

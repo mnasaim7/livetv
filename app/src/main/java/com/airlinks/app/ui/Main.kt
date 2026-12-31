@@ -103,6 +103,7 @@ private val TITLES = mapOf("collect" to "Collect payment", "renew" to "Renew", "
     "settings" -> Settings(vm)
     "update" -> UpdateScreen(vm)
     "portal", "device" -> Web(vm, s)
+    "map" -> LiveMap(vm, s.arg)
     "splash" -> Opening("Loading your customers")
     else -> Home(vm)
 }

@@ -86,3 +86,43 @@ import androidx.compose.ui.viewinterop.AndroidView
             Btn("Log in", onClick = send)
         } }
 }
+
+/** The live map of the network: the page of the billing server, with the login of this app */
+@SuppressLint("SetJavaScriptEnabled")
+@Composable fun LiveMap(vm: Vm, cut: String) {
+    var web by remember { mutableStateOf<WebView?>(null) }; var turn by remember { mutableIntStateOf(0) }; var ready by remember { mutableStateOf(false) }; var shown by remember { mutableStateOf(false) }; var err by remember { mutableStateOf("") }
+    val dark = pal.dark; val home = remember { BuildConfig.BASE + "livemap.php?app=1&theme=" + (if (dark) "dark" else "light") + if (cut.isNotEmpty()) "&cut=" + Uri.encode(cut) else "" }; val host = Uri.parse(home).host
+    var ask by remember { mutableStateOf<Pair<String, GeolocationPermissions.Callback>?>(null) }
+    val place = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r -> ask?.let { (o, cb) -> cb.invoke(o, r.values.any { it }, false) }; ask = null }
+    LaunchedEffect(turn) { ready = false; err = ""; try { vm.ask("me"); CookieManager.getInstance().run { setAcceptCookie(true); setCookie(BuildConfig.BASE, Store.cookie + "; path=/" + if (BuildConfig.QA) "" else "; Secure; HttpOnly"); flush() }; ready = true } catch (e: ApiError) { err = e.message ?: "The server did not answer." } }
+    BackHandler { val w = web; if (w == null || !shown || err.isNotEmpty()) vm.back() else w.evaluateJavascript("!!(window.goBack&&window.goBack())") { if (it != "true") vm.back() } }
+    Box(Modifier.fillMaxSize().background(pal.bg).statusBarsPadding().navigationBarsPadding()) {
+        if (ready) key(turn) { AndroidView({ c -> WebView(c).apply {
+            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT); setBackgroundColor(android.graphics.Color.TRANSPARENT)
+            settings.apply { javaScriptEnabled = true; domStorageEnabled = true; allowFileAccess = false; allowContentAccess = false; mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW; setGeolocationEnabled(true); setSupportMultipleWindows(false); textZoom = 100 }
+            CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
+                    val u = r.url
+                    if (u.scheme == "airlinks") { when (u.host) { "back" -> vm.back(); "login" -> turn++; "customer" -> u.getQueryParameter("ppp")?.let { p -> if (vm.customer(p) != null) vm.open("customer", p) else vm.open("signal", p) } }; return true }
+                    if (u.host == host && u.path.orEmpty().endsWith("livemap.php")) return false
+                    if (u.scheme in listOf("https", "tel")) try { c.startActivity(Intent(if (u.scheme == "tel") Intent.ACTION_DIAL else Intent.ACTION_VIEW, u)) } catch (_: ActivityNotFoundException) { }
+                    return true
+                }
+                override fun onReceivedError(v: WebView, r: WebResourceRequest, e: WebResourceError) { if (r.isForMainFrame) err = "Check the internet connection and try again." }
+                override fun onReceivedHttpError(v: WebView, r: WebResourceRequest, e: WebResourceResponse) { if (r.isForMainFrame) err = if (e.statusCode == 404) "The Administrator has to put the new billing files on the server first." else "The server did not answer properly (code ${e.statusCode})." }
+                override fun onPageFinished(v: WebView, u: String) { shown = true }
+            }
+            webChromeClient = object : WebChromeClient() {
+                override fun onGeolocationPermissionsShowPrompt(origin: String, cb: GeolocationPermissions.Callback) {
+                    if (Uri.parse(origin).host != host) { cb.invoke(origin, false, false); return }
+                    val p = arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION)
+                    if (p.any { c.checkSelfPermission(it) == android.content.pm.PackageManager.PERMISSION_GRANTED }) cb.invoke(origin, true, false) else { ask = origin to cb; place.launch(p) }
+                }
+            }
+            loadUrl(home); web = this
+        } }, Modifier.fillMaxSize(), onRelease = { web = null; it.stopLoading(); it.destroy() }) }
+        if (err.isNotEmpty()) Column(Modifier.fillMaxSize().background(pal.bg)) { Bar("Live map", onBack = { vm.back() }); Column(Modifier.fillMaxSize().padding(28.dp), Arrangement.spacedBy(14.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { Empty("The map did not open", err); Btn("Try again", Modifier.widthIn(max = 320.dp), "renew") { shown = false; turn++ } } }
+        else if (!shown) Box(Modifier.fillMaxSize().background(pal.bg), Alignment.Center) { Wifi("Opening the live map") }
+    }
+}

@@ -112,6 +112,9 @@ class H(BaseHTTPRequestHandler):
             import time; b = open('out/qa-next.apk', 'rb').read(); self.send_response(200); self.send_header('Content-Length', str(len(b))); self.end_headers()
             for i in range(0, len(b), 60000): self.wfile.write(b[i:i + 60000]); time.sleep(.35)
             return
+        if u.path == '/livemap.php':
+            ok = re.search(r'ALBILL=(\w+)', self.headers.get('Cookie') or ''); ok = ok and ok[1] in SESS; cut = (q.get('cut') or [''])[0]
+            return self.out(200, ('<!doctype html><meta name=viewport content="width=device-width"><body style="font-family:sans-serif;margin:30px;background:#cde"><h2>%s</h2><p id=p>Closed</p><button onclick="o=1;p.textContent=\'Panel open\'">Open panel</button><p><button onclick="navigator.geolocation.getCurrentPosition(function(){p.textContent=\'Place found\'},function(e){p.textContent=\'Place \'+e.code})">Locate</button><p><a href="airlinks://customer?ppp=noul-sample-usman">Profile</a><script>var o=0,p=document.getElementById("p");window.goBack=function(){if(o){o=0;p.textContent="Closed";return true}return false}</script>' % (('Test live map' + (' cut ' + cut if cut else '')) if ok else 'Not signed in')).encode(), 'text/html')
         if u.path == '/_open': return self.out(200, b'<meta name=viewport content="width=device-width"><h2>Connecting</h2><script>setTimeout(function(){location.href="/dev%s"},600)</script>' % (b'/olt' if '10.20.30.200' in u.query else b''), 'text/html')
         if u.path == '/dev': return self.out(200, b'<meta name=viewport content="width=device-width"><body style="font-family:sans-serif;margin:40px"><h2>Test ONU page</h2><a href="/dev/wifi">Wireless</a>', 'text/html')
         if u.path == '/dev/wifi': return self.out(200, b'<meta name=viewport content="width=device-width"><h2>Test ONU wireless</h2>', 'text/html')

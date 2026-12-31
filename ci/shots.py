@@ -107,6 +107,15 @@ for _ in range(8):
     sh('input swipe 540 1700 540 700 300'); time.sleep(1)
 shot('d_network'); tap('Open OLT', 4); page('Device login'); fill(0, 'admin'); fill(1, 'wrong'); sh('input keyevent 111'); time.sleep(1); tap('Log in', 3); page('The device did not accept that. Try again.'); fill(0, 'admin'); fill(1, 'test'); shot('d_login'); sh('input keyevent 111'); time.sleep(1); tap('Log in', 3); page('Test OLT page'); shot('d_olt'); sh('input keyevent 4'); time.sleep(1.5)
 if not find('Open OLT'): bad.append('back from the OLT page does not return to Network')
+# the live map: opens signed in, back closes its panel first, a home leads to the customer, a notification opens the cut
+go('network', wait=3); tap('Live map', 4); page('Test live map'); shot('m_map'); tap('Open panel', 1.5); page('Panel open'); sh('input keyevent 4'); time.sleep(1.5); page('Closed'); tap('Locate', 3); shot('m_locate'); print('MAP location', re.findall(r'text="(Place [^"]*)"', ui()))
+tap('Profile', 3)
+if not find('Open ONU') and not find('Renew'): bad.append('the map does not open the customer')
+sh('input keyevent 4'); time.sleep(2); page('Test live map'); sh('input keyevent 4'); time.sleep(1.5)
+if not find('Live map') or 'Test live map' in ui(): bad.append('back does not leave the map')
+sh("am start -n %s --es go 'map:7'" % A); page('Test live map cut 7'); sh('input keyevent 4'); time.sleep(1)
+sh("am start -n %s --es push 't=onu~k=box~on=0~link=7~a=Box_9~b=Box_10~n=18~at=2026-12-31_16:52:14'" % A); time.sleep(2); nt = sh('dumpsys notification --noredact'); print('BOX', re.findall(r'android\.title=String \((Wire[^)]*)\)', nt))
+if 'Wire cut, Box_9 to Box_10' not in nt: bad.append('no notification of a cut wire')
 sh('am force-stop ' + P); sh('am start -n ' + A); [(time.sleep(.5), shot('s_start%d' % i)) for i in range(6)]
 # live: a user leaves and comes back, a signal and an ONU change while the page is open
 def soon(t, what, n=6):

@@ -204,6 +204,7 @@ class Vm(app: Application) : AndroidViewModel(app) {
             go.startsWith("c:") && customer(go.drop(2)) == null && onus.any { it.ppp.equals(go.drop(2), true) } -> { goTab("network"); open("signal", go.drop(2)) }
             go.startsWith("c:") -> { goTab("customers"); open("customer", go.drop(2)) }
             go == "network" -> goTab("network")
+            go.startsWith("map:") -> { goTab("network"); open("map", go.drop(4)) }
             go == "update" -> open("update")
             go == "susp" -> { filter = "suspended"; goTab("customers") }
             go == "due" -> { filter = "due"; goTab("customers") }
