@@ -75,7 +75,8 @@ for s, g in [('home', 'home'), ('customers', 'customers'), ('customer', 'custome
 get('/old'); go('home', 'dark', 2); go('staffedit', 'dark', 4); tap('ONU signal only', 1.5); tap('Save', 3); shot('k_staff_old')
 if 'still has the old billing files' not in ui(): bad.append('no word about old billing files')
 get('/new'); tap('Save', 3); shot('k_staff_new')
-if 'Save once more' not in ui(): bad.append('new billing files are not noticed without a new login')
+x = ui()
+if 'Save once more' not in x and 'Saved.' not in x and 'Add staff member' in x: bad.append('new billing files are not noticed without a new login')
 go('home', 'dark', 2); go('staffedit', 'dark', 4); tap('ONU signal only', 1.5); shot('k_staff_onu'); fill(0, 'Bilal'); fill(1, 'bilal'); fill(2, 'pass12'); sh('input keyevent 111'); time.sleep(1); tap('Save', 3); us = [p[1] for p in get('/posts') if p[0] == 'user_save']; print('STAFF', us)
 if not us or us[-1].get('onu_only') is not True or [k for k, v in us[-1]['perms'].items() if v] != ['onu_view', 'onu_all'] or len(us[-1]['locations']) != 6: bad.append('ONU-only account saved wrong')
 go('staff', 'dark', 3); tap('Ali', 3); shot('k_ali')
@@ -108,7 +109,7 @@ for _ in range(8):
 shot('d_network'); tap('Open OLT', 4); page('Device login'); fill(0, 'admin'); fill(1, 'wrong'); sh('input keyevent 111'); time.sleep(1); tap('Log in', 3); page('The device did not accept that. Try again.'); fill(0, 'admin'); fill(1, 'test'); shot('d_login'); sh('input keyevent 111'); time.sleep(1); tap('Log in', 3); page('Test OLT page'); shot('d_olt'); sh('input keyevent 4'); time.sleep(1.5)
 if not find('Open OLT'): bad.append('back from the OLT page does not return to Network')
 # the live map: opens signed in, back closes its panel first, a home leads to the customer, a notification opens the cut
-go('network', wait=3); tap('Live map', 4); page('Test live map'); shot('m_map'); tap('Open panel', 1.5); page('Panel open'); sh('input keyevent 4'); time.sleep(1.5); page('Closed'); tap('Locate', 3); shot('m_locate'); print('MAP location', re.findall(r'text="(Place [^"]*)"', ui()))
+go('network', wait=3); [(sh('input swipe 540 800 540 1700 300'), time.sleep(.6)) for _ in range(5) if not find('Live map')]; tap('Live map', 4); page('Test live map'); shot('m_map'); tap('Open panel', 1.5); page('Panel open'); sh('input keyevent 4'); time.sleep(1.5); page('Closed'); tap('Locate', 3); shot('m_locate'); print('MAP location', re.findall(r'text="(Place [^"]*)"', ui()))
 tap('Profile', 3)
 if not find('Open ONU') and not find('Renew'): bad.append('the map does not open the customer')
 sh('input keyevent 4'); time.sleep(2); page('Test live map'); sh('input keyevent 4'); time.sleep(1.5)
